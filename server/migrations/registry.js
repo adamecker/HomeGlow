@@ -58,4 +58,8 @@ module.exports = [
   // same renumbering the deviceViewport migration got (41 on its branch,
   // 47 on this line).
   { schemaId: 48, migrationPath: './migrations/schema48-poolClaimedOn', },
+  // Upstream ships this migration as 43, but the prod line already has its
+  // own 43 (photoDetails, upstream's 37 renumbered), so it lands here as
+  // 49 — the same renumbering as poolClaimedOn above.
+  { schemaId: 49, migrationPath: './migrations/schema49-pluginPermissionGrants', },
 ];
