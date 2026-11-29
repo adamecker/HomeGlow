@@ -62,4 +62,10 @@ module.exports = [
   // own 43 (photoDetails, upstream's 37 renumbered), so it lands here as
   // 49 — the same renumbering as poolClaimedOn above.
   { schemaId: 49, migrationPath: './migrations/schema49-pluginPermissionGrants', },
+  // Upstream ships these migrations as 44 and 45, but the prod line already
+  // has its own 44 (anyDayChores) and 45 (prizePaused), so they land here as
+  // 50 and 51 — the same renumbering as poolClaimedOn and
+  // pluginPermissionGrants above.
+  { schemaId: 50, migrationPath: './migrations/schema50-choreClaimUsers', },
+  { schemaId: 51, migrationPath: './migrations/schema51-weekRhythm', },
 ];

@@ -73,7 +73,8 @@ starting point — see [Contributing → adding a migration](../guides/contribut
 **`chores`** — the definition of a task.
 ```
 id, user_id, title, description, time_period, assigned_day_of_week,
-repeat_type, completed, clam_value (default 0), expiration_date
+repeat_type, completed, clam_value (default 0), expiration_date,
+claim_user_ids   -- JSON list of user ids a bonus chore is offered to; NULL = everyone, '[]' = nobody (#403)
 ```
 
 **`chore_schedules`** — when/for whom a chore recurs.
@@ -89,6 +90,8 @@ sound_enabled,                -- 0/1: play a notification sound at due_time
 sound,                        -- chosen sound filename; null = use global default
 reminder_interval_minutes,    -- null/0 = ring once; N = repeat every N min until completed
 due_date,                     -- 'YYYY-MM-DD' calendar deadline (nullable; drives yellow/red urgency, #97)
+week_interval,                -- 2, 3 or 4: every that many weeks; NULL = every week (#401, migration 45)
+week_anchor,                  -- 'YYYY-MM-DD', the Sunday of a week that counts; NULL without week_interval
 visible, created_at
 ```
 

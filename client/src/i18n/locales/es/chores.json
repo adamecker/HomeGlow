@@ -107,7 +107,8 @@
     "available": "Disponibles:",
     "noneAvailable": "No hay tareas extra disponibles",
     "alreadyHasBonus": "Esta persona ya tiene una tarea extra sin terminar. ¡Complétala primero!",
-    "assignFailed": "No se pudo asignar la tarea extra"
+    "assignFailed": "No se pudo asignar la tarea extra",
+    "notOffered": "Esta tarea no se ofrece a esta persona."
   },
   "transfer": {
     "menuItem": "Transferir tarea",
@@ -238,6 +239,11 @@
     "repeatReminderHelp": "Déjalo en blanco para que suene una sola vez. Los avisos se repiten hasta completar la tarea.",
     "transferable": "Transferible",
     "transferableHelp": "Permite reasignarla desde el panel.",
+    "claimers": "Quién puede tomarla",
+    "claimersEveryone": "Todos",
+    "claimersHelp": "Solo las personas elegidas pueden tomar esta tarea, o recibirla, desde el panel. Si no eliges a nadie, pueden todos.",
+    "claimersNobody": "Nadie",
+    "claimersNobodyHelp": "Las personas para las que era esta tarea ya no están, así que nadie puede tomarla. Elige quién puede.",
     "canSnooze": "Se puede posponer",
     "canSnoozeHelp": "Permite aplazar la hora programada durante un tiempo.",
     "visibleActive": "Visible (activa)",
@@ -591,7 +597,21 @@
       "custom": "Personalizado ({{expr}})",
       "yearly": "Cada año · {{date}}",
       "everyNMonths_one": "Cada mes · {{dates}}",
-      "everyNMonths_other": "Cada {{count}} meses · {{dates}}"
+      "everyNMonths_other": "Cada {{count}} meses · {{dates}}",
+      "everyOtherWeek": "Cada dos semanas: {{days}} (siguiente: {{date}})",
+      "everyNWeeks_one": "Cada {{count}} semanas: {{days}} (siguiente: {{date}})",
+      "everyNWeeks_other": "Cada {{count}} semanas: {{days}} (siguiente: {{date}})",
+      "allWeekDays": "todos los días"
+    },
+    "rhythm": {
+      "every": "Cada",
+      "week": "Semana",
+      "starting": "Empieza",
+      "thisWeek": "Esta semana",
+      "nextWeek": "La semana que viene",
+      "inWeeks_one": "Dentro de {{count}} semana",
+      "inWeeks_other": "Dentro de {{count}} semanas",
+      "weekOf": "semana del {{date}}"
     }
   },
   "wizard": {

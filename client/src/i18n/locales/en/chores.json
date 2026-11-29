@@ -107,7 +107,8 @@
     "available": "Available:",
     "noneAvailable": "No bonus chores available",
     "alreadyHasBonus": "User already has an uncompleted bonus chore. Complete it first!",
-    "assignFailed": "Failed to assign bonus chore"
+    "assignFailed": "Failed to assign bonus chore",
+    "notOffered": "This chore isn't offered to this person."
   },
   "transfer": {
     "menuItem": "Transfer chore",
@@ -238,6 +239,11 @@
     "repeatReminderHelp": "Leave blank to ring once. Reminders repeat until the chore is completed.",
     "transferable": "Transferable",
     "transferableHelp": "Allows reassignment from the dashboard.",
+    "claimers": "Who can take this",
+    "claimersEveryone": "Everyone",
+    "claimersHelp": "Only the people picked can take this chore, or be handed it, from the dashboard. None picked is everyone.",
+    "claimersNobody": "Nobody",
+    "claimersNobodyHelp": "Everyone this chore was for has been removed, so nobody can take it. Pick who can.",
     "canSnooze": "Can snooze/defer",
     "canSnoozeHelp": "Allows the scheduled time to be deferred by a set time.",
     "visibleActive": "Visible (active)",
@@ -591,7 +597,21 @@
       "custom": "Custom ({{expr}})",
       "yearly": "Every year · {{date}}",
       "everyNMonths_one": "Every month · {{dates}}",
-      "everyNMonths_other": "Every {{count}} months · {{dates}}"
+      "everyNMonths_other": "Every {{count}} months · {{dates}}",
+      "everyOtherWeek": "Every other week: {{days}} (next {{date}})",
+      "everyNWeeks_one": "Every {{count}} weeks: {{days}} (next {{date}})",
+      "everyNWeeks_other": "Every {{count}} weeks: {{days}} (next {{date}})",
+      "allWeekDays": "every day"
+    },
+    "rhythm": {
+      "every": "Every",
+      "week": "Week",
+      "starting": "Starting",
+      "thisWeek": "This week",
+      "nextWeek": "Next week",
+      "inWeeks_one": "In {{count}} week",
+      "inWeeks_other": "In {{count}} weeks",
+      "weekOf": "week of {{date}}"
     }
   },
   "wizard": {

@@ -53,6 +53,23 @@ The chore system uses a **three-table model** (see [Database](../architecture/da
 
 - **Recurrence** is expressed as cron (`crontab`). A `NULL` crontab means a
   one-time instance.
+- **Every few weeks on set days** (issue #401): "every other Sunday" for the
+  cleaners who come fortnightly. Cron can't say it (it has no week number), so
+  the rhythm sits beside the crontab: `week_interval` (2, 3 or 4; NULL is every
+  week) and `week_anchor` (the Sunday of a week that counts). A day counts when
+  the crontab fires and its week is a whole number of intervals from the
+  anchor's week. Only for days of the week (day of month and month `*`), on a
+  `day-of` or `until-completed` schedule: "stays until done" keeps its
+  Sundays however late it's ticked. In an off week the chore isn't due at
+  all: no card, no hold on the daily bonus, no miss, "off" in the 7-day row.
+  Set it in the wizard's *On certain days of the week* (Every … weeks,
+  starting this week or a later one) or a group's **Change days**; the
+  board names it "Every other week: Sunday (next Dec 13)". Changing a
+  schedule's days keeps it; moving it to another kind of timing drops it, and
+  so does the server when an editor that doesn't know about it moves it
+  off days of the week. Code: `server/utils/weekRhythm.js`,
+  `scheduleFiresOnDate` in `server/utils/cronDay.js` (every "is it due"
+  check), and `scheduleFiresOn` in `client/src/utils/choreDays.js`.
 - **Duration** controls persistence:
   - `day-of` — shows only on the scheduled day.
   - `until-completed` — a "sticky" chore that stays until done.
@@ -112,7 +129,18 @@ The chore system uses a **three-table model** (see [Database](../architecture/da
   `schema48-poolClaimedOn` on this line, `schema42-poolClaimedOn` on the PR
   branch), and the nightly cleanup returns only schedules
   carrying that marker — an admin assigning the same chore sets no marker, and
-  a transfer to another kid keeps it.
+  a transfer to another kid keeps it. A bonus chore can be **offered to some
+  people only** (issue #403): the chore dialog's *Who can take this* list
+  (`chores.claim_user_ids`, migration `schema44-choreClaimUsers`), shown once
+  the chore is worth points, names who may take it, and none picked is
+  everyone. The list is the chore's, so every schedule of it and a sticky
+  chore's card follow it, however it was scheduled. The dashboard shows a
+  claim button only for those people and leaves everyone else out of the
+  Transfer dialog; the server refuses both for anyone else
+  (`CHORE_NOT_OFFERED`, which the widget shows as a translated message). An
+  admin assigning the chore by hand is not held to the list. Deleting a person
+  takes them off every list; a list that empties is offered to **nobody**, and
+  the chore dialog says so, until someone is picked again.
 - **Chore icons** (issue #141): a chore can carry an optional emoji, picked from
   a grouped bank when creating or editing it. On the dashboard the icon **takes
   the place of the checkmark** while the chore is pending, and reverts to the

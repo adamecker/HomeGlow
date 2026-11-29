@@ -94,10 +94,12 @@ const crypto = require('crypto');
 const axios = require('axios');
 const ICAL = require('ical.js');
 const { CronExpressionParser } = require('cron-parser');
-const { cronFiresOnDate } = require('./utils/cronDay');
+const { scheduleFiresOnDate } = require('./utils/cronDay');
+const weekRhythm = require('./utils/weekRhythm');
 const points = require('./utils/points');
 const anyDayChores = require('./services/anyDayChores');
 const choreExpiry = require('./utils/choreExpiry');
+const choreClaimers = require('./utils/choreClaimers');
 const cron = require('node-cron');
 // For widget upload and registry
 const widgetRegistryPath = path.join(__dirname, 'widgets_registry.json');
@@ -2496,7 +2498,7 @@ function spawnStickyChildren(today, scheduleIds = null) {
   const stickyParentSchedules = db.prepare(`
     SELECT cs.id, cs.chore_id, cs.user_id, cs.crontab, cs.duration, cs.interval,
            cs.created_at, cs.due_date, cs.due_time, cs.sound_enabled, cs.sound, cs.reminder_interval_minutes,
-           cs.expire_minutes
+           cs.expire_minutes, cs.week_interval, cs.week_anchor
     FROM chore_schedules cs
     WHERE cs.crontab IS NOT NULL
       AND cs.duration IN ('until-completed', 'once-completed', 'any-day')
@@ -2540,7 +2542,7 @@ function spawnStickyChildren(today, scheduleIds = null) {
     try {
       firesToday = period
         ? !doneThisPeriod.get(schedule.id, schedule.id, period.start, today)
-        : cronFiresOnDate(schedule.crontab, today);
+        : scheduleFiresOnDate(schedule, today);
     } catch (parseError) {
       console.warn(`Skipping sticky schedule ${schedule.id} due to invalid crontab: ${schedule.crontab}`);
       continue;
@@ -2694,17 +2696,25 @@ async function dailyBackgroundProcessing() {
       prunedSchedules: schedulesToPrune,
     }
 
-    // We should also delete chores that have no schedules to avoid clutter
-    const choresToPrune = db.prepare(`
+    // A finished one-time chore takes its definition with it, so the chore
+    // list doesn't fill with chores that were done once (#41). Only those:
+    // a chore whose last schedule was pruned just now, above. A chore with no
+    // schedules is otherwise ordinary (made and not scheduled yet, or its
+    // schedule deleted), and some are used without one: a follow-up
+    // target, handed out by its rule, and a routine's chore, whose schedules
+    // come and go with calendar events. Deleting a routine's chore deletes
+    // the routine (ON DELETE CASCADE), and a follow-up target its rule, so
+    // neither is pruned even after its one-time card was.
+    const prunedChoreIds = [...new Set(schedulesToPrune.map((schedule) => schedule.chore_id))];
+    const choresToPrune = prunedChoreIds.length === 0 ? [] : db.prepare(`
       SELECT c.id, c.title
       FROM chores c
-      WHERE NOT EXISTS (
-          SELECT 1
-          FROM chore_schedules cs
-          WHERE cs.chore_id = c.id
-      );
-    `).all();
-    console.log(`Found ${choresToPrune.length} orphaned chores to prune`);
+      WHERE c.id IN (${prunedChoreIds.map(() => '?').join(',')})
+        AND NOT EXISTS (SELECT 1 FROM chore_schedules cs WHERE cs.chore_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM chore_followups f WHERE f.followup_chore_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM routines r WHERE r.chore_id = c.id);
+    `).all(...prunedChoreIds);
+    console.log(`Found ${choresToPrune.length} finished one-time chores to prune`);
 
     let prunedChoreCount = 0;
     for (const chore of choresToPrune) {
@@ -3487,6 +3497,8 @@ fastify.get('/api/chores', async (request, reply) => {
     `).all();
     return rows.map((row) => ({
       ...row,
+      // Who it is offered to: null is everyone, [] nobody (issue #403).
+      claim_user_ids: choreClaimers.parseClaimUserIds(row.claim_user_ids),
       followups: followups
         .filter((f) => f.chore_id === row.id)
         .map((f) => ({ id: f.id, followup_chore_id: f.followup_chore_id, title: f.title })),
@@ -3537,15 +3549,24 @@ fastify.put('/api/chores/:id/followups', async (request, reply) => {
   }
 });
 
+// Who a bonus chore is offered to (issue #403, utils/choreClaimers.js).
+const claimUserExists = (id) => !!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id);
+const normalizeClaimUserIdsField = (raw) => choreClaimers.normalizeClaimUserIds(raw, claimUserExists);
+
 fastify.post('/api/chores', async (request, reply) => {
   const { clam_value, icon } = request.body;
   const title = trimmed(request.body.title);
   const description = trimmed(request.body.description);
   try {
-    const stmt = db.prepare('INSERT INTO chores (title, description, clam_value, icon) VALUES (?, ?, ?, ?)');
+    // Who it is offered to; left out or null is everyone.
+    const claimers = normalizeClaimUserIdsField(request.body.claim_user_ids);
+    if (claimers.error) {
+      return reply.status(400).send({ error: claimers.error });
+    }
+    const stmt = db.prepare('INSERT INTO chores (title, description, clam_value, icon, claim_user_ids) VALUES (?, ?, ?, ?, ?)');
     // Empty string and undefined both mean "no icon"; store NULL so the widget
     // has a single falsy case to check (issue #141).
-    const info = stmt.run(title, description, clam_value || 0, normalizeChoreIcon(icon));
+    const info = stmt.run(title, description, clam_value || 0, normalizeChoreIcon(icon), claimers.value);
     return { id: info.lastInsertRowid, success: true };
   } catch (error) {
     console.error('Error adding chore:', error);
@@ -3572,8 +3593,17 @@ fastify.patch('/api/chores/:id', async (request, reply) => {
   const owner = routineOwning(id);
   if (owner) return refuseRoutineEdit(reply, owner);
   try {
-    const stmt = db.prepare('UPDATE chores SET title = ?, description = ?, clam_value = ?, icon = ? WHERE id = ?');
-    const info = stmt.run(title, description, clam_value, normalizeChoreIcon(icon), id);
+    // Who it is offered to: left out, the list stays as it is; null is
+    // everyone (issue #403).
+    let claimers;
+    if (request.body.claim_user_ids !== undefined) {
+      claimers = normalizeClaimUserIdsField(request.body.claim_user_ids);
+      if (claimers.error) {
+        return reply.status(400).send({ error: claimers.error });
+      }
+    }
+    const stmt = db.prepare(`UPDATE chores SET title = ?, description = ?, clam_value = ?, icon = ?${claimers ? ', claim_user_ids = ?' : ''} WHERE id = ?`);
+    const info = stmt.run(title, description, clam_value, normalizeChoreIcon(icon), ...(claimers ? [claimers.value] : []), id);
     if (info.changes === 0) {
       return reply.status(404).send({ error: 'Chore not found' });
     }
@@ -3637,6 +3667,11 @@ fastify.delete('/api/chores/:id', async (request, reply) => {
 });
 
 // Chore Schedules routes
+// A schedule row as the API sends it: `claim_user_ids` is its chore's list of
+// who it is offered to, or null for everyone (issue #403,
+// utils/choreClaimers.js).
+const withClaimUserIds = (row) => ({ ...row, claim_user_ids: choreClaimers.parseClaimUserIds(row.claim_user_ids) });
+
 fastify.get('/api/chore-schedules', async (request, reply) => {
   try {
     const { user_id, visible, usage, chore_id } = request.query;
@@ -3646,7 +3681,7 @@ fastify.get('/api/chore-schedules', async (request, reply) => {
     // parent_duration: a sticky chore's card says what its schedule is, so
     // the widget can tell an any-day chore's card (due its period's last
     // day) apart.
-    let query = 'SELECT cs.*, c.title, c.description, c.clam_value, c.icon, tc.title AS followup_of, rt.id AS routine_id, ' +
+    let query = 'SELECT cs.*, c.title, c.description, c.clam_value, c.icon, c.claim_user_ids, tc.title AS followup_of, rt.id AS routine_id, ' +
       'ps.duration AS parent_duration ' +
       'FROM chore_schedules cs JOIN chores c ON cs.chore_id = c.id ' +
       'LEFT JOIN chore_followups fr ON fr.id = cs.followup_rule_id LEFT JOIN chores tc ON tc.id = fr.chore_id ' +
@@ -3679,8 +3714,7 @@ fastify.get('/api/chore-schedules', async (request, reply) => {
     }
 
     const rows = db.prepare(query).all(...params);
-
-    return rows;
+    return rows.map(withClaimUserIds);
   } catch (error) {
     console.error('Error fetching chore schedules:', error);
     reply.status(500).send({ error: 'Failed to fetch chore schedules' });
@@ -3690,11 +3724,11 @@ fastify.get('/api/chore-schedules', async (request, reply) => {
 fastify.get('/api/chore-schedules/:id', async (request, reply) => {
   const { id } = request.params;
   try {
-    const row = db.prepare('SELECT cs.*, c.title, c.description, c.clam_value FROM chore_schedules cs JOIN chores c ON cs.chore_id = c.id WHERE cs.id = ?').get(id);
+    const row = db.prepare('SELECT cs.*, c.title, c.description, c.clam_value, c.claim_user_ids FROM chore_schedules cs JOIN chores c ON cs.chore_id = c.id WHERE cs.id = ?').get(id);
     if (!row) {
       return reply.status(404).send({ error: 'Schedule not found' });
     }
-    return row;
+    return withClaimUserIds(row);
   } catch (error) {
     console.error('Error fetching schedule:', error);
     reply.status(500).send({ error: 'Failed to fetch schedule' });
@@ -3782,6 +3816,19 @@ fastify.post('/api/chore-schedules', async (request, reply) => {
       }
     }
 
+    // Every few weeks (issue #401): only on days of the week, and only for
+    // a day-of or until-completed schedule (utils/weekRhythm.js).
+    const rhythm = weekRhythm.normalizeWeekRhythm({
+      interval: request.body.week_interval,
+      anchor: request.body.week_anchor,
+      crontab,
+      duration: normalizedDuration,
+      today: getTodayLocalDateString(),
+    });
+    if (rhythm.error) {
+      return reply.status(400).send({ error: rhythm.error });
+    }
+
     let normalizedParentScheduleId = null;
     if (parent_schedule_id !== undefined && parent_schedule_id !== null && parent_schedule_id !== '') {
       const parsedParentScheduleId = parseInt(parent_schedule_id, 10);
@@ -3800,7 +3847,7 @@ fastify.post('/api/chore-schedules', async (request, reply) => {
       return reply.status(400).send({ error: targets.error });
     }
 
-    const stmt = db.prepare('INSERT INTO chore_schedules (chore_id, user_id, crontab, duration, visible, interval, parent_schedule_id, due_time, sound, sound_enabled, reminder_interval_minutes, due_date, transferable, can_snooze, snoozed_until, expire_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const stmt = db.prepare('INSERT INTO chore_schedules (chore_id, user_id, crontab, duration, visible, interval, parent_schedule_id, due_time, sound, sound_enabled, reminder_interval_minutes, due_date, transferable, can_snooze, snoozed_until, expire_minutes, week_interval, week_anchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     // One row per person, all or none: a batch never leaves half the
     // family scheduled.
     const insertAll = db.transaction((userIds) => userIds.map((userId) => stmt.run(
@@ -3819,7 +3866,9 @@ fastify.post('/api/chore-schedules', async (request, reply) => {
       transferable !== undefined ? (transferable ? 1 : 0) : 1,
       can_snooze !== undefined ? (can_snooze ? 1 : 0) : 1,
       snoozedUntilResult.value,
-      expireResult.value
+      expireResult.value,
+      rhythm.value.week_interval,
+      rhythm.value.week_anchor
     ).lastInsertRowid));
     const ids = insertAll(targets.userIds);
     // A sticky schedule that fires today shows today, not from midnight.
@@ -3912,9 +3961,22 @@ fastify.patch('/api/chore-schedules/:id', async (request, reply) => {
       }
     }
 
-    const existingSchedule = db.prepare('SELECT id, user_id, crontab, duration, interval, snoozed_until, due_time, expire_minutes, created_at FROM chore_schedules WHERE id = ?').get(id);
+    const existingSchedule = db.prepare('SELECT id, chore_id, user_id, crontab, duration, interval, snoozed_until, due_time, expire_minutes, created_at, week_interval, week_anchor FROM chore_schedules WHERE id = ?').get(id);
     if (!existingSchedule) {
       return reply.status(404).send({ error: 'Schedule not found' });
+    }
+
+    // A transfer from the dashboard (`transfer: true`, the widget's Transfer
+    // dialog) is held to the chore's "who can take this" list, as a claim
+    // is: otherwise a kid could claim a bonus chore and hand it to someone
+    // it is not offered to. Back to the pool is always allowed, and an
+    // admin assigning by hand sends no marker and is not held to the list
+    // (issue #403).
+    if (request.body.transfer === true && user_id) {
+      const chore = db.prepare('SELECT clam_value, claim_user_ids FROM chores WHERE id = ?').get(existingSchedule.chore_id);
+      if (chore && chore.clam_value > 0 && !choreClaimers.mayClaim(chore.claim_user_ids, user_id)) {
+        return reply.status(403).send({ error: 'This chore is not offered to this person', code: 'CHORE_NOT_OFFERED' });
+      }
     }
 
     // The expiry needs a due time; clearing the due time clears the expiry.
@@ -3958,8 +4020,34 @@ fastify.patch('/api/chore-schedules/:id', async (request, reply) => {
       return reply.status(400).send({ error: 'interval is only allowed for once-completed and any-day schedules' });
     }
 
+    // Every few weeks (issue #401). Sent: checked against the crontab and
+    // duration the schedule will have. Not sent: kept, unless the new
+    // crontab or duration can't have one (moved to monthly, say), when it
+    // goes, so an editor that doesn't know about it can't leave a stray
+    // rhythm behind. Changing only the days keeps it.
+    let nextRhythm = null;
+    if (request.body.week_interval !== undefined || request.body.week_anchor !== undefined) {
+      const rhythm = weekRhythm.normalizeWeekRhythm({
+        interval: request.body.week_interval !== undefined ? request.body.week_interval : existingSchedule.week_interval,
+        anchor: request.body.week_anchor !== undefined ? request.body.week_anchor : existingSchedule.week_anchor,
+        crontab: nextCrontab,
+        duration: nextDuration,
+        today: getTodayLocalDateString(),
+      });
+      if (rhythm.error) {
+        return reply.status(400).send({ error: rhythm.error });
+      }
+      nextRhythm = rhythm.value;
+    } else if (existingSchedule.week_interval && !weekRhythm.canHaveRhythm(nextCrontab, nextDuration)) {
+      nextRhythm = { week_interval: null, week_anchor: null };
+    }
+
     const updates = [];
     const params = [];
+    if (nextRhythm) {
+      updates.push('week_interval = ?', 'week_anchor = ?');
+      params.push(nextRhythm.week_interval, nextRhythm.week_anchor);
+    }
 
     if (chore_id !== undefined) { updates.push('chore_id = ?'); params.push(chore_id); }
     if (user_id !== undefined) {
@@ -4120,7 +4208,7 @@ fastify.post('/api/chore-schedules/:id/claim', async (request, reply) => {
       return reply.status(404).send({ error: 'User not found' });
     }
     const schedule = db.prepare(`
-      SELECT cs.*, c.clam_value
+      SELECT cs.*, c.clam_value, c.claim_user_ids
       FROM chore_schedules cs JOIN chores c ON cs.chore_id = c.id
       WHERE cs.id = ?
     `).get(id);
@@ -4139,6 +4227,14 @@ fastify.post('/api/chore-schedules/:id/claim', async (request, reply) => {
     }
     if (!(schedule.clam_value > 0)) {
       return reply.status(409).send({ error: 'Only bonus chores can be claimed from the pool' });
+    }
+    // Offered to some people only (issue #403): the list is the chore's, so
+    // a sticky chore's card follows it too. Checked here as well as in the
+    // widget, so another display or a direct request can't get past it; an
+    // admin assigning the chore with PATCH is not a claim and is not held
+    // to the list.
+    if (!choreClaimers.mayClaim(schedule.claim_user_ids, parsedUserId)) {
+      return reply.status(403).send({ error: 'This chore is not offered to this person', code: 'CHORE_NOT_OFFERED' });
     }
 
     // One open bonus chore per kid: an assigned bonus chore due today
@@ -4161,7 +4257,7 @@ fastify.post('/api/chore-schedules/:id/claim', async (request, reply) => {
       if (row.snoozed_until && new Date(row.snoozed_until) > now) return false;
       if (!row.crontab) return true;
       try {
-        return cronFiresOnDate(row.crontab, today);
+        return scheduleFiresOnDate(row, today);
       } catch {
         return false;
       }
@@ -4176,11 +4272,11 @@ fastify.post('/api/chore-schedules/:id/claim', async (request, reply) => {
     // daily "all regular chores done" bonus is re-checked for the new
     // owner, as PATCH does.
     awardDailyRegularBonusIfDue(parsedUserId, today);
-    return db.prepare(`
-      SELECT cs.*, c.title, c.description, c.clam_value, c.icon
+    return withClaimUserIds(db.prepare(`
+      SELECT cs.*, c.title, c.description, c.clam_value, c.icon, c.claim_user_ids
       FROM chore_schedules cs JOIN chores c ON cs.chore_id = c.id
       WHERE cs.id = ?
-    `).get(id);
+    `).get(id));
   } catch (error) {
     console.error('Error claiming schedule:', error);
     reply.status(500).send({ error: 'Failed to claim chore' });
@@ -4431,7 +4527,7 @@ function getTodaysRegularChoresForUser(userId, dateStr, referenceNow = new Date(
     }
 
     // ensure only chores that are due today are part of today's chores
-    if (cronFiresOnDate(schedule.crontab, dateStr)) {
+    if (scheduleFiresOnDate(schedule, dateStr)) {
       todaysChores.push(schedule);
     }
   }
@@ -5140,6 +5236,14 @@ fastify.delete('/api/users/:id', async (request, reply) => {
     const info = stmt.run(id);
     if (info.changes === 0) {
       return reply.status(404).send({ error: 'User not found' });
+    }
+    // They come off every chore's "who can take this" list. A list left
+    // empty is offered to nobody until an admin picks again: opening a
+    // kids' chore to everyone would be the bigger surprise (issue #403).
+    const setClaimers = db.prepare('UPDATE chores SET claim_user_ids = ? WHERE id = ?');
+    for (const row of db.prepare('SELECT id, claim_user_ids FROM chores WHERE claim_user_ids IS NOT NULL').all()) {
+      const left = choreClaimers.withoutUser(row.claim_user_ids, id);
+      if (left !== row.claim_user_ids) setClaimers.run(left, row.id);
     }
     return { success: true, message: 'User deleted successfully' };
   } catch (error) {
