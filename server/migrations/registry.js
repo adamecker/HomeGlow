@@ -68,4 +68,8 @@ module.exports = [
   // pluginPermissionGrants above.
   { schemaId: 50, migrationPath: './migrations/schema50-choreClaimUsers', },
   { schemaId: 51, migrationPath: './migrations/schema51-weekRhythm', },
+  // Upstream ships this migration as 46, but the prod line already has its
+  // own 46 (oneTimeAfter), so it lands here as 52 — the same renumbering
+  // as poolClaimedOn and pluginPermissionGrants above.
+  { schemaId: 52, migrationPath: './migrations/schema52-choreSplit', },
 ];
