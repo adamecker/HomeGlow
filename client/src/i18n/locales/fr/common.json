@@ -1,0 +1,178 @@
+{
+  "actions": {
+    "add": "Ajouter",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "clear": "Effacer",
+    "confirm": "Confirmer",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "remove": "Retirer",
+    "save": "Sauvegarder",
+    "upload": "Envoyer",
+    "choose": "Choisir",
+    "refresh": "Actualiser",
+    "backspace": "Retour arrière",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "duplicate": "Dupliquer"
+  },
+  "state": {
+    "loading": "Chargement...",
+    "saving": "Enregistrement...",
+    "none": "Aucun",
+    "optional": "facultatif",
+    "processing": "Traitement..."
+  },
+  "labels": {
+    "title": "Titre",
+    "description": "Description",
+    "name": "Nom",
+    "order": "Ordre",
+    "actions": "Actions",
+    "enabled": "Activé",
+    "language": "Langue",
+    "sortBy": "Trier par",
+    "ascending": "Croissant",
+    "descending": "Décroissant",
+    "error": "Erreur"
+  },
+  "errors": {
+    "generic": "Quelque chose s'est mal passé. Veuillez réessayer.",
+    "loadFailed": "Impossible de charger ceci. Veuillez réessayer.",
+    "saveFailed": "Impossible d'enregistrer vos modifications. Veuillez réessayer."
+  },
+  "pin": {
+    "confirmWithAdminPin": "Confirmez avec le code PIN administrateur",
+    "statusCheckFailed": "Impossible de confirmer le statut du code PIN administrateur. Veuillez réessayer.",
+    "tooManyTries": "Trop de mauvais codes PIN. Réessayez dans {{seconds}} secondes.",
+    "rememberDevice": "Mémoriser le code PIN sur cet appareil"
+  },
+  "language": {
+    "label": "Langue",
+    "helper": "S’applique uniquement à cet écran. Les autres appareils conservent leur propre langue.",
+    "householdDefault": "Défaut du foyer",
+    "householdDefaultHelper": "Les nouveaux écrans démarrent dans cette langue jusqu'à ce qu'ils choisissent la leur."
+  },
+  "layout": {
+    "save": "Enregistrer la mise en page"
+  },
+  "photoDetails": {
+    "morePeople_one": "{{count}} autre",
+    "morePeople_other": "{{count}} autres"
+  },
+  "screensaverOverlay": {
+    "today": "Aujourd'hui",
+    "tomorrow": "Demain",
+    "continued": "suite",
+    "more_one": "+{{count}} de plus",
+    "more_other": "+{{count}} de plus",
+    "freeDay": "Rien de prévu"
+  },
+  "update": {
+    "available": "HomeGlow {{latest}} est disponible. Cet écran exécute {{current}}.",
+    "details": "Paramètres → À propos contient les notes de version."
+  },
+  "expand": {
+    "expand": "Agrandir",
+    "fullPage": "Remplir la page",
+    "shrink": "Réduire"
+  },
+  "modes": {
+    "normal": "Normal",
+    "menuLabel": "Mode : {{name}}. Ouvrir le menu des modes",
+    "pin": "Épingler {{name}}",
+    "pinHelp": "Reste jusqu'au prochain changement programmé",
+    "unpin": "Détacher",
+    "unpinHelp": "Revenir au planning",
+    "switchTo": "Passer à"
+  },
+  "takeovers": {
+    "level": {
+      "urgent": "Urgent",
+      "high": "Attention",
+      "normal": "Info"
+    },
+    "close": "Fermer {{name}}"
+  },
+  "stacks": {
+    "roleDescription": "pile",
+    "label": "{{name}}, {{position}} sur {{count}}",
+    "next": "Suivant : {{name}}",
+    "previous": "Précédent : {{name}}",
+    "pages": "Widgets dans cette pile",
+    "stackWith": "Empiler avec {{name}}",
+    "addTo": "Ajouter à la pile"
+  },
+  "widgetMenu": {
+    "moveToTab": "Déplacer vers l'onglet",
+    "duplicateToTab": "Dupliquer dans l'onglet",
+    "duplicateHint": "Même widget et paramètres sur les deux",
+    "settings": "Paramètres du widget",
+    "remove": "Retirer du tableau de bord",
+    "newTab": "Nouvel onglet",
+    "back": "Retour",
+    "alreadyThere": "Déjà là",
+    "alreadyOnThisTab": "Déjà sur cet onglet",
+    "alreadyOn": "Déjà présent sur {{tab}}",
+    "moveFailed": "Impossible de déplacer le widget. Essayer à nouveau.",
+    "stackFull": "Une pile peut contenir jusqu'à 12 widgets.",
+    "turnOnFailed": "Le widget a été remis en place, mais n'a pas pu être activé. Activez-le dans Paramètres.",
+    "stackFailed": "Impossible d'empiler ces widgets. Essayer à nouveau.",
+    "unstackFailed": "Impossible de dépiler. Essayer à nouveau.",
+    "removeTitle": "Retirer {{name}} ?",
+    "removeBody": "{{name}} sera retiré de l'onglet {{tab}}. Il reste installé dans HomeGlow, vous pouvez donc le remettre à tout moment.",
+    "removeConfirm": "Retirer",
+    "cancel": "Annuler",
+    "removed": "{{name}} retiré de {{tab}}",
+    "removeFailed": "Impossible de supprimer le widget. Essayer à nouveau.",
+    "undo": "Annuler",
+    "undoFailed": "Impossible de remettre le widget. Appuyez sur Annuler pour réessayer.",
+    "names": {
+      "calendar": "Calendrier",
+      "weather": "Météo",
+      "chores": "Corvées",
+      "photos": "Photos"
+    },
+    "stackSettings": "Paramètres de la pile",
+    "unstack": "Dépiler",
+    "unstackHint": "Remettre ses widgets ici",
+    "tabNumber": "Onglet {{number}}",
+    "stack": "Pile",
+    "memberSettings": "Paramètres de {{name}}",
+    "showingNow": "Affiché actuellement",
+    "otherSettings": "Paramètres des autres widgets"
+  },
+  "mirror": {
+    "mirroring": "Miroir de {{name}}",
+    "tab": "Onglet {{label}}",
+    "fallbackSize": "aucune taille signalée - utilisation de la solution de secours",
+    "zoom": "Zoom",
+    "fit": "Ajuster",
+    "exit": "Quitter le miroir",
+    "unlock": "Déverrouiller la mise en page",
+    "lock": "Verrouiller la mise en page",
+    "pinTitle": "Entrez le code PIN d'administrateur pour mettre en miroir",
+    "notFoundTitle": "Écran introuvable",
+    "notFoundMessage": "Aucun écran nommé « {{name}} » n'existe, il ne peut donc pas être mis en miroir.",
+    "backToDashboard": "Retour à mon tableau de bord"
+  },
+  "points": {
+    "defaultName": "Étoiles",
+    "amount": "{{amount}} {{pointsIcon}}",
+    "gain": "+{{amount}} {{pointsIcon}}",
+    "icon": "{{pointsIcon}}"
+  },
+  "dock": {
+    "home": "Accueil",
+    "settings": "Paramètres",
+    "moveResize": "Déplacer/Redimensionner",
+    "lightMode": "Mode clair",
+    "darkMode": "Mode sombre",
+    "autoMode": "Mode automatique",
+    "addTab": "Ajouter un nouvel onglet"
+  },
+  "countdown": {
+    "refresh": "Actualiser maintenant"
+  }
+}

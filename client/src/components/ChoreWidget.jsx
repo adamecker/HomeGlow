@@ -1268,7 +1268,10 @@ const ChoreWidget = ({ refreshNonce = 0, hiddenControls = [] }) => {
   };
 
   const getBonusChores = () => {
-    return schedules.filter(schedule => schedule.visible);
+    // The pool is the chores worth points: the server refuses a claim on a
+    // schedule with no points ('Only bonus chores can be claimed from the
+    // pool'), so a non-bonus unassigned chore must not show claim buttons here.
+    return schedules.filter(schedule => schedule.visible && schedule.clam_value > 0);
   };
 
   const getAvailableBonusChores = () => {
@@ -2282,7 +2285,7 @@ const ChoreWidget = ({ refreshNonce = 0, hiddenControls = [] }) => {
           maxWidth="xs"
           fullWidth
         >
-          <DialogTitle>Transfer "{transferDialog.schedule?.title}"</DialogTitle>
+          <DialogTitle>{t('chores:transfer.title', { title: transferDialog.schedule?.title })}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
               {t('chores:transfer.dialogTitle')}
@@ -2448,7 +2451,7 @@ const ChoreWidget = ({ refreshNonce = 0, hiddenControls = [] }) => {
           maxWidth="xs"
           fullWidth
         >
-          <DialogTitle>Snooze "{snoozeDialog.schedule?.title}"</DialogTitle>
+          <DialogTitle>{t('chores:snooze.title', { title: snoozeDialog.schedule?.title })}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {t('chores:snooze.explanation')}
