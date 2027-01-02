@@ -74,6 +74,7 @@ import useDisplayModes from './hooks/useDisplayModes.js';
 import ModeBadge from './components/ModeBadge.jsx';
 import useCarryToTab, { dockTargetFrom } from './hooks/useCarryToTab.jsx';
 import useTakeovers from './hooks/useTakeovers.js';
+import { popoverPlace } from './utils/takeovers.js';
 import TakeoverLayer from './components/TakeoverLayer.jsx';
 import i18n from 'i18next';
 import { applyHouseholdPoints, POINTS_NAME_SETTING, POINTS_ICON_SETTING } from './utils/points.js';
@@ -2640,8 +2641,25 @@ const App = () => {
 
   // Takeovers (hooks/useTakeovers.js): widgets taking over part of the wall.
   // One showing there is left out of the grid, so it never runs twice.
+  // Plugins that declare a manifest popover and are on this display may
+  // open a quiet sheet themselves (hooks/useTakeovers.js).
+  const popovers = useMemo(() => {
+    const out = {};
+    for (const plugin of installedPlugins) {
+      const place = popoverPlace(plugin?.manifest);
+      if (!place || !pluginSettings[plugin.filename]?.enabled) continue;
+      const name = `plugin:${plugin.filename}`;
+      // Assigned on some tab, directly or inside a placed Stack
+      // (inPlacedStack, inlined so this memo's deps are exact).
+      const inStack = widgetStacks.some((stack) => stack.widgets.includes(name)
+        && (widgetAssignments[stackName(stack.id)] || []).length > 0);
+      if ((widgetAssignments[name] || []).length > 0 || inStack) out[name] = place;
+    }
+    return out;
+  }, [installedPlugins, pluginSettings, widgetAssignments, widgetStacks]);
   const takeovers = useTakeovers({
     rules: displayModes.settings.takeovers,
+    popovers,
     haStates: displayModes.haStates,
     pinned: displayModes.pinned,
     enabled: !isMobile && deviceSettingsLoaded,

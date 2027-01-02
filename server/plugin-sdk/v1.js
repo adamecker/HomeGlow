@@ -278,14 +278,26 @@
     },
 
     /**
-     * Ask for the wall's attention (Admin → Displays → Modes → Takeovers):
-     * 'urgent' fills the screen, wakes it and chimes (food at target).
-     * 'normal' or 'high' opens your sheet quietly in your rule's half —
-     * no chime, no wake (a list tapped open) — or sets an urgent takeover
-     * back. attention(null) closes the sheet, as its ✕ does; after a ✕,
-     * close with attention(null) before asking again to reopen. Options:
-     * { size: 'full' | 'half' }. Does nothing unless a takeover rule names
-     * this plugin. Older HomeGlows have no attention(); check for it first.
+     * Ask for the wall's attention. Declare "popover": { "place": "bottom" }
+     * in your manifest ({} means "bottom") and attention('normal') opens
+     * your sheet quietly in that half on displays you're assigned to — no
+     * chime, no wake (a list tapped open). 'high' buys a declared sheet
+     * nothing: it is clamped to 'normal' and to the declared half. One
+     * declared sheet shows at a time; it closes itself after five
+     * minutes on screen, and each plugin gets at most five minutes on
+     * screen in any rolling fifteen (closing and re-asking doesn't
+     * reset that; waiting or being preempted doesn't count). After an
+     * auto-close no declared sheet opens for thirty seconds. After its
+     * ✕, asking again reopens it — but reopening within two seconds of
+     * the ✕, or a third open within fifteen seconds, pauses it for a
+     * minute, so don't ask on every update. 'urgent' fills the screen,
+     * wakes it and chimes (food at target), but only where a takeover
+     * rule names this plugin (Admin → Displays → Modes → Takeovers); a
+     * declaration alone never grants loud or full. Where a rule names
+     * you, the rule wins and the popover caps don't apply.
+     * attention(null) closes the sheet, as its ✕ does.
+     * Options: { size: 'full' | 'half' }.
+     * Older HomeGlows have no attention(); check for it first.
      */
     attention: function (level, options) {
       if (!window.parent || window.parent === window) return;

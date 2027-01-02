@@ -6,10 +6,11 @@
 // important it is, where it goes (top half, bottom half, the whole screen)
 // and how long it stays. Home Assistant decides when a rule is on; once a
 // widget is showing, a plugin can raise it (HomeGlow.attention('urgent'),
-// food at target) or close it (HomeGlow.attention(null)). A plugin a rule
-// names can also open its sheet itself with a quieter ask
-// (attention('normal', { size: 'half' }) — a call log tapped open): it
-// shows at that level, with no chime and no wake; only urgent is loud.
+// food at target) or close it (HomeGlow.attention(null)). A plugin that
+// declares "popover" in its manifest can also open a quiet half-screen
+// sheet itself (attention('normal', { size: 'half' }) — a call log tapped
+// open) on displays it's assigned to: no chime, no wake. Loud and
+// full-screen stay with rules, the household's opt-in to be interrupted.
 //
 // Two can share the screen, one per half. If both want the same half, the
 // less important one takes the other half; one that wants the whole screen
@@ -27,6 +28,28 @@ export const PLACES = ['bottom', 'top', 'full'];
 export const OPS = ['is', 'is_not'];
 // How long a rule's takeover stays once it starts: 0 = while the rule is on.
 export const DURATIONS = [0, 30, 60, 120, 300, 600];
+// Caps on a manifest-declared popover sheet, so one opened unprompted
+// can't squat. Time counts only while the sheet is actually on screen:
+// waiting behind another sheet, preempted by an urgent one, or hidden
+// while the display sleeps burns nothing. One open stretch closes
+// itself after POPOVER_MAX_MS visible, and a plugin gets at most
+// POPOVER_BUDGET_MS visible in any rolling POPOVER_BUDGET_WINDOW_MS —
+// so closing and re-asking (or alternating levels/sizes) can't reset
+// the clock. After an auto-close a short anti-flicker gap keeps sheets
+// from tag-teaming; it is the only wall-wide pause, and it is brief so
+// an abandoned sheet doesn't brick unrelated plugins. Reopening right
+// after a ✕ is fine (a later tap reopens); only a rapid reopen —
+// inside POPOVER_RAPID_REOPEN_MS of the ✕, or a third open inside
+// POPOVER_BURST_WINDOW_MS — earns that plugin a POPOVER_RAPID_GAP_MS
+// pause, so a plugin asking on every update can't nag.
+export const POPOVER_MAX_MS = 5 * 60 * 1000;
+export const POPOVER_BUDGET_MS = 5 * 60 * 1000;
+export const POPOVER_BUDGET_WINDOW_MS = 15 * 60 * 1000;
+export const POPOVER_ANTI_FLICKER_MS = 30 * 1000;
+export const POPOVER_RAPID_REOPEN_MS = 2 * 1000;
+export const POPOVER_BURST_WINDOW_MS = 15 * 1000;
+export const POPOVER_BURST_MAX_OPENS = 2;
+export const POPOVER_RAPID_GAP_MS = 60 * 1000;
 
 const ENTITY_ID = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/;
 const WIDGET = /^(calendar|weather|chores|photos|plugin:[^\s/\\]{1,200})$/;
@@ -118,15 +141,25 @@ export function withAsk(requests, widget, level, size, nowMs) {
  * While `pinned`, only urgent ones show. Returns { full, top, bottom } (keys
  * or null) and `waiting` (keys).
  */
-export function arrange(candidates, { pinned = false } = {}) {
-  const list = candidates
+export function arrange(candidates, { pinned = false, popoverGap = false } = {}) {
+  const sorted = candidates
     .filter((item) => !pinned || item.level === 'urgent')
     .slice()
     .sort((a, b) => levelRank(b.level) - levelRank(a.level) || a.since - b.since);
   const out = { full: null, top: null, bottom: null, waiting: [] };
+  // One manifest-declared popover at a time; the rest wait. During the
+  // brief anti-flicker gap after an auto-close none shows at all.
+  // Rule-backed sheets are never held back by either.
+  const list = [];
+  let popoverSeen = popoverGap;
+  for (const item of sorted) {
+    if (item.popover && popoverSeen) { out.waiting.push(item.key); continue; }
+    if (item.popover) popoverSeen = true;
+    list.push(item);
+  }
   if (list.length && list[0].place === 'full') {
     out.full = list[0].key;
-    out.waiting = list.slice(1).map((item) => item.key);
+    out.waiting = [...list.slice(1).map((item) => item.key), ...out.waiting];
     return out;
   }
   for (const item of list) {
@@ -140,14 +173,108 @@ export function arrange(candidates, { pinned = false } = {}) {
 }
 
 /**
- * Where a plugin's ask puts its sheet, and at what level. Urgent fills the
- * screen unless it asked to keep to its half; 'normal'/'high' asks open
- * quietly in the rule's half (or the whole screen with size 'full').
- * `rule` is the enabled rule naming the plugin; `ask` its current ask.
+ * Where a plugin's manifest says its popover sheet goes ('bottom' unless
+ * it declared 'top'), or null when it declares no popover.
  */
-export function askSheet(ask, rule) {
-  const place = ask.size === 'full' || (ask.level === 'urgent' && ask.size !== 'half')
+export function popoverPlace(manifest) {
+  const popover = manifest?.popover;
+  if (!popover || typeof popover !== 'object' || Array.isArray(popover)) return null;
+  // Unknown keys reject the upload (server/index.js); one that slipped
+  // in anyway declares nothing rather than guessing at its meaning.
+  if (Object.keys(popover).some((key) => key !== 'place')) return null;
+  if (popover.place === undefined || popover.place === 'bottom') return 'bottom';
+  return popover.place === 'top' ? 'top' : null;
+}
+
+/**
+ * A plugin's declared-sheet visible-time ledger: { segments, since },
+ * where segments are finished on-screen stretches [startMs, endMs] and
+ * since is when the current stretch started (null while off screen).
+ * Only visible time counts, so waiting, preemption and display sleep
+ * (the hook shifts `since` past a sleep gap) burn no budget.
+ */
+export function popoverVisibleMs(ledger, nowMs) {
+  if (!ledger) return 0;
+  const windowStart = nowMs - POPOVER_BUDGET_WINDOW_MS;
+  let total = 0;
+  for (const [start, end] of ledger.segments || []) {
+    total += Math.max(0, Math.min(end, nowMs) - Math.max(start, windowStart));
+  }
+  if (ledger.since != null) total += Math.max(0, nowMs - Math.max(ledger.since, windowStart));
+  return total;
+}
+
+/** Visible budget left in the rolling window; <= 0 means spent. */
+export const popoverBudgetLeftMs = (ledger, nowMs) =>
+  POPOVER_BUDGET_MS - popoverVisibleMs(ledger, nowMs);
+
+/**
+ * A declared sheet on screen now has outstayed its caps: this stretch
+ * hit POPOVER_MAX_MS, or the rolling visible-time budget is spent.
+ */
+export function popoverVisibleExpired(ledger, nowMs) {
+  if (!ledger || ledger.since == null) return false;
+  return nowMs - ledger.since >= POPOVER_MAX_MS || popoverBudgetLeftMs(ledger, nowMs) <= 0;
+}
+
+/** Drop ledger stretches too old to count against the budget. */
+export function prunePopoverLedger(ledger, nowMs) {
+  if (!ledger) return ledger;
+  const windowStart = nowMs - POPOVER_BUDGET_WINDOW_MS;
+  const segments = (ledger.segments || []).filter(([, end]) => end > windowStart);
+  return segments.length === (ledger.segments || []).length ? ledger : { ...ledger, segments };
+}
+
+/**
+ * May this plugin open a declared sheet now? `guard` is
+ * { dismissedAt, opens, blockedUntil }: when its sheet was last closed
+ * with ✕, when its sheets last became visible, and any rapid-reopen
+ * pause already earned. A normal re-tap after ✕ is allowed; reopening
+ * within POPOVER_RAPID_REOPEN_MS of the ✕, or opening more than
+ * POPOVER_BURST_MAX_OPENS times in POPOVER_BURST_WINDOW_MS, is refused
+ * and earns a POPOVER_RAPID_GAP_MS pause. Returns { allow, blockedUntil }.
+ */
+export function popoverOpenGuard(guard, nowMs) {
+  const blockedUntil = guard?.blockedUntil || 0;
+  if (nowMs < blockedUntil) return { allow: false, blockedUntil };
+  const rapid = guard?.dismissedAt != null && nowMs - guard.dismissedAt < POPOVER_RAPID_REOPEN_MS;
+  const recentOpens = (guard?.opens || []).filter((at) => nowMs - at < POPOVER_BURST_WINDOW_MS).length;
+  if (rapid || recentOpens >= POPOVER_BURST_MAX_OPENS) {
+    return { allow: false, blockedUntil: nowMs + POPOVER_RAPID_GAP_MS };
+  }
+  return { allow: true, blockedUntil: 0 };
+}
+
+/**
+ * A new declared ask supersedes older declared asks still waiting for
+ * the one sheet slot, so a stale tap can't ambush the wall minutes
+ * later. The sheet on screen (in `visible`) and rule-backed asks
+ * (not in `declaredOnly`) are untouched. Returns `requests` itself
+ * when nothing was superseded.
+ */
+export function withoutWaitingPopovers(requests, keepWidget, visible, declaredOnly) {
+  const stale = Object.keys(requests).filter((widget) =>
+    widget !== keepWidget && declaredOnly.has(widget) && !visible.has(widget));
+  if (stale.length === 0) return requests;
+  const next = { ...requests };
+  stale.forEach((widget) => { delete next[widget]; });
+  return next;
+}
+
+/**
+ * Where a plugin's ask puts its sheet, and at what level. `source` is
+ * { place, popover }: a takeover rule's place, or the half a manifest
+ * declaration grants (popover: true). Urgent fills the screen unless it
+ * asked to keep to its half; 'normal'/'high' asks open quietly in the
+ * source's half (a rule's sheet may take the whole screen with size
+ * 'full'; a declared popover is clamped to its half and to 'normal' —
+ * loud, full and priority stay with rules, so a declaration-only ask
+ * can never outrank a household rule or another sheet by asking
+ * 'high').
+ */
+export function askSheet(ask, source) {
+  const place = !source.popover && (ask.size === 'full' || (ask.level === 'urgent' && ask.size !== 'half'))
     ? 'full'
-    : ask.size === 'half' && rule.place === 'full' ? 'bottom' : rule.place;
-  return { level: ask.level, place };
+    : ask.size === 'half' && source.place === 'full' ? 'bottom' : source.place;
+  return { level: source.popover ? 'normal' : ask.level, place };
 }

@@ -247,6 +247,7 @@ serving your widget, and the SDK picks it up — you never pass your own id.
 | `size` | — | `{ "width", "height", "minWidth", "minHeight" }` in dashboard grid squares (12 columns across): the size the plugin starts at when placed (otherwise 6 × 4) and the smallest it may be resized to (otherwise 2 × 2). Each is optional; widths 1–12, heights 1–24, and a size no smaller than its minimum. |
 | `homeAssistant` | — | `{ "entities": [...], "control": true }`: the Home Assistant entities the plugin may read and operate (see §5a). |
 | `notify` | — | `true` to send notifications to the household's phones with `HomeGlow.notify` (see "Sending a notification" in §5). Without it, sends are 403. |
+| `popover` | — | `{ "place": "bottom" }` (or `"top"`; `{}` means `"bottom"`): the plugin may open a quiet half-screen sheet itself with `HomeGlow.attention('normal')` on displays it's assigned to (see "Taking over the wall" in §5). Loud/full still needs a takeover rule. An unknown key inside `popover` rejects the upload. Not the same as `expand`: that is a person expanding your widget; a popover is your plugin opening its own sheet. |
 | `permissions` | — | What the plugin asks an admin to switch on: `["microphone"]` is the only one so far (see "Hearing speech" in §5). Asking grants nothing; an unknown name rejects the upload. |
 
 Keys not listed here are **ignored**, not rejected — so a misspelled field fails
@@ -538,7 +539,7 @@ it's showing:
 
 ```js
 if (typeof HomeGlow.attention === 'function') {
-  HomeGlow.attention('normal', { size: 'half' }); // open quietly in your half (a list tapped open)
+  HomeGlow.attention('normal', { size: 'half' }); // open quietly in your declared half (a list tapped open)
   HomeGlow.attention('urgent');               // food at target: fills the screen, wakes it, chimes
   HomeGlow.attention('high');                 // back to its usual size
   HomeGlow.attention('urgent', { size: 'half' }); // urgent, but keep to its half
@@ -546,13 +547,33 @@ if (typeof HomeGlow.attention === 'function') {
 }
 ```
 
-- **Only with a rule.** A plugin no takeover rule names can't take the screen;
-  the call does nothing.
-- **Quiet opens.** A `normal`/`high` ask shows at that level in your rule's
-  half (or the whole screen with `{ size: 'full' }`), with no chime and no
-  screen wake. While a mode is pinned only urgent sheets show. If someone
-  closes your sheet with its ✕, asking the same again won't reopen it —
-  call `attention(null)` first, then ask again.
+- **Declare a popover for quiet opens.** Add `"popover": { "place": "bottom" }`
+  (`"top"` works too, and `{}` means `"bottom"`) to your manifest, and a
+  `normal` ask opens your sheet in that half on displays you're assigned
+  to — no rule needed, no chime, no screen wake. Asking `high` buys a
+  declared sheet nothing: it is clamped to `normal` and to your half
+  (`{ size: 'full' }` included), and `urgent` does nothing without a
+  rule. The host can't tell a tap from a timer, so a declared sheet is
+  capped: one shows at a time (a newer ask replaces an older one still
+  waiting), it closes itself after five minutes *on screen*, and each
+  plugin gets at most five minutes on screen in any rolling fifteen —
+  closing and re-asking doesn't reset that, and time spent waiting,
+  preempted by an urgent sheet, or hidden while the display sleeps
+  doesn't count. After an auto-close, no declared sheet opens for
+  thirty seconds. If someone closes your sheet with its ✕, asking again
+  reopens it — but reopening within two seconds of the ✕, or opening a
+  third time within fifteen seconds, pauses your sheet for a minute, so
+  don't ask on every update. While a mode is pinned only urgent sheets
+  show, and a declared ask made then is dropped rather than queued. If
+  a takeover rule also names your plugin, the rule wins outright: your
+  asks ride its half, size and level, and none of these caps apply.
+- **Loud needs a rule.** `urgent`, full-screen, chime and wake are the
+  household's to grant, through a takeover rule naming your plugin. A
+  quiet ask from a plugin with a rule but no declaration keeps to the
+  rule's half (the whole screen with `{ size: 'full' }`).
+- **Close it yourself.** Close your sheet when the person is done, or
+  after an idle minute, so it doesn't sit over the board; the five
+  minutes is a backstop, not a target.
 - **Your size follows.** `HomeGlow.onExpand()` reports `'half'` or `'full'`
   while you're taking over, so you can show more.
 - **Urgent is loud.** It wakes a dimmed screen and chimes. Keep it for the
@@ -656,7 +677,10 @@ if (typeof HomeGlow.onExpand === 'function') {
 `onExpand` calls you at once with the current size, then on every change, and
 returns an unsubscribe function; `HomeGlow.expandSize` has the current size.
 A plugin whose own double-tap or drag would fight with expanding sets
-`"expand": false` in its manifest, and is never expanded.
+`"expand": false` in its manifest, and is never expanded. Expanding is
+the person's gesture, hosted by the display; it is not a way for your
+plugin to open itself — that is a declared `popover` (see "Taking over
+the wall" above), and the two don't interact.
 
 ### In a Stack: sideways flicks
 
@@ -1126,7 +1150,6 @@ earned = sum of positive values; spent = −sum of `spent` rows.
 | `GET` | `/api/settings` | → `{ KEY: value, ... }` (global app settings). `?keys=KEY,PREFIX_*` narrows it (`*` wildcards, comma-separated); no `keys` returns everything |
 | `POST` | `/api/settings/search` | body: `["KEY", "PREFIX_*"]` → matching settings object (`*` wildcards). Still supported; prefer the `GET` above for new plugins |
 | `GET` | `/api/calendar-events?start=&end=` | → cached synced calendar events in the window. For an all-day event, use `start_date` and `end_date` (`YYYY-MM-DD`, end inclusive) and read them as local dates (`new Date(y, m - 1, d)`, not `new Date(string)`, which is UTC). Its `start` and `end` are the household's midnights, a different day on a display in another zone |
-| `GET` | `/api/calendar/drive-time?location=` | → `{ minutes }` (free-flow drive from home to the location) or `{ minutes: null }` when home is unset, the location does not resolve, or there is no route |
 | `GET` | `/api/calendar` | → locally-created events |
 | `GET` | `/api/photo-items` | → `[{ id, url, thumbnail, type, source_id, source_name, source_type }]` |
 
