@@ -206,14 +206,14 @@ test('"expand" in a manifest must be true or false', async () => {
     assert.equal(ok.status, 200);
 });
 
-test('"popover" in a manifest declares a quiet sheet half', async () => {
+test('"popover" in a manifest declares a quiet popover place', async () => {
     const bad = [
         ['popover-bad-1.html', true],
         ['popover-bad-2.html', { place: 'full' }],
         ['popover-bad-3.html', 'bottom'],
         ['popover-bad-4.html', null],
         ['popover-bad-5.html', []],
-        // A typo'd key fails loudly instead of silently meaning "bottom".
+        // A typo'd key fails loudly instead of silently meaning "anchored".
         ['popover-bad-6.html', { position: 'top' }],
         ['popover-bad-7.html', { place: 'top', sticky: true }],
     ];
@@ -222,9 +222,11 @@ test('"popover" in a manifest declares a quiet sheet half', async () => {
         assert.equal(upload.status, 400, JSON.stringify(popover));
         assert.match(upload.body.error, /popover/);
     }
-    // {} is allowed and means the bottom half.
+    // {} is allowed and means anchored (grow in place).
     const empty = await uploadWidget('popover-empty.html', widgetHtml({ ...validManifest, id: 'popover-empty-check', popover: {} }));
     assert.equal(empty.status, 200);
+    const anchored = await uploadWidget('popover-anchored.html', widgetHtml({ ...validManifest, id: 'popover-anchored-check', popover: { place: 'anchored' } }));
+    assert.equal(anchored.status, 200);
     const ok = await uploadWidget('popover-good.html', widgetHtml({ ...validManifest, id: 'popover-check', popover: { place: 'top' } }));
     assert.equal(ok.status, 200);
     const list = await api('/api/widgets');

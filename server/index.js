@@ -1074,17 +1074,18 @@ function extractPluginManifest(htmlContent) {
     errors.push('expand must be a boolean.');
   }
   // Declares a bigger view worth opening when tapped: the plugin may open
-  // a quiet half-screen sheet itself (HomeGlow.attention('normal')) on
-  // displays it's assigned to. Loud/full still needs a takeover rule.
-  // {} is allowed and means the bottom half. Unknown keys inside the
+  // a quiet popover itself (HomeGlow.attention('normal')) on displays
+  // it's assigned to: anchored grows in place from its grid spot (the
+  // default; {} means anchored), bottom/top is a half-screen sheet.
+  // Loud/full still needs a takeover rule. Unknown keys inside the
   // object reject the upload, so a typo like { "position": "top" }
-  // fails loudly instead of silently opening at the bottom.
+  // fails loudly instead of silently opening somewhere else.
   if (manifest.popover !== undefined) {
     const popover = manifest.popover;
     if (!popover || typeof popover !== 'object' || Array.isArray(popover)
       || Object.keys(popover).some((key) => key !== 'place')
-      || (popover.place !== undefined && popover.place !== 'bottom' && popover.place !== 'top')) {
-      errors.push('popover must be an object like { "place": "bottom" } (place is "bottom" or "top"; {} means "bottom").');
+      || (popover.place !== undefined && !['anchored', 'bottom', 'top'].includes(popover.place))) {
+      errors.push('popover must be an object like { "place": "anchored" } (place is "anchored", "bottom" or "top"; {} means "anchored").');
     }
   }
   // Its size on the dashboard, in grid squares (12 columns across): the

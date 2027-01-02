@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  arrange, askSheet, levelRank, popoverBudgetLeftMs, popoverOpenGuard,
+  arrange, askSheet, askSource, levelRank, popoverOpenGuard,
   popoverVisibleExpired, prunePopoverLedger, stepRules, withAsk,
   withoutWaitingPopovers, POPOVER_ANTI_FLICKER_MS,
 } from '../utils/takeovers.js';
@@ -21,22 +21,26 @@ const CHIME = 'chime.wav';
  * and where each goes. An urgent one wakes the screen and chimes, once.
  *
  * - rules: the display's takeover rules
- * - popovers: { widget: 'bottom'|'top' } for plugins that declare a
- *   manifest popover and are assigned on this display; their quiet asks
- *   open that half with no rule (urgent still needs one)
+ * - popovers: { widget: 'anchored'|'bottom'|'top' } for plugins that
+ *   declare a manifest popover and are assigned on this display; their
+ *   quiet asks open with no rule (urgent still needs one) — anchored
+ *   grows in place in the grid, bottom/top is a half-screen sheet
  * - haStates: Home Assistant's states for them, or null while it's away
  * - pinned: a mode is pinned on the wall (only urgent ones show)
  * - enabled: false on a phone or before settings load
  *
- * A plugin with an enabled takeover rule is rule-backed, full stop: its
- * asks ride the rule's place/size/level and are never gated, dropped or
- * clamped by the popover caps, even if it also declares a popover. The
- * declaration only speaks when no rule names the plugin, and then only
- * quietly: 'normal', its declared half, one sheet at a time, capped by
- * visible time (utils/takeovers.js).
+ * A plugin may have both a takeover rule and a popover declaration
+ * (a phone widget: ringing is urgent through its rule, a tapped call
+ * log is a quiet popover). The rule governs loud asks and while its
+ * condition is live; a quiet ask rides the declaration — its place,
+ * clamped to 'normal', capped by visible time (utils/takeovers.js) —
+ * so the rule's half never swallows a tapped-open popover. A quiet
+ * ask with no declaration keeps to its rule's half, uncapped.
  *
  * Returns { slots: { full, top, bottom } ({ key, widget, level } or null),
- * showing (a Set of widget names), dismiss(key) }.
+ * anchored (the same shape, for a popover growing in place in the grid —
+ * its widget stays in the grid, so it is NOT in showing), showing (a Set
+ * of widget names shown as sheets), dismiss(key) }.
  */
 export default function useTakeovers({ rules, popovers = {}, haStates, pinned, enabled }) {
   const [now, setNow] = useState(() => Date.now());
@@ -72,10 +76,14 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
       if (!ruled && !declared) return;
       if (level === null) {
         // Closing is the plugin's ✕: hide what's showing for it now. A
-        // declaration-only sheet just forgets its ask, so asking again
-        // reopens it (subject to the caps below).
+        // declared popover just forgets its ask, so asking again
+        // reopens it (subject to the caps below) — even when a rule
+        // also names the plugin, as long as the ask being closed was
+        // the quiet declared one.
+        const prior = requestsRef.current[widget];
+        const wasDeclared = declared && prior && prior.level !== 'urgent';
         setRequests((prev) => withAsk(prev, widget, null, size, at));
-        if (ruled) {
+        if (ruled && !wasDeclared) {
           setDismissed((prev) => {
             const next = { ...prev };
             rules.filter((rule) => rule.widget === widget).forEach((rule) => {
@@ -94,25 +102,26 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
       // nothing: no new start, no second chime, a ✕ on it stays closed,
       // and it trips none of the popover guards below.
       if (withAsk(requestsRef.current, widget, level, size, at) === requestsRef.current) return;
-      if (declared && !ruled) {
+      if (declared && level !== 'urgent') {
         // While a mode is pinned a declared ask is dropped, not queued
         // to pop open when the pin comes off. (Rule-backed quiet asks
         // are kept; arrange() hides them while pinned.)
         if (pinnedRef.current) return;
-        // Anti-flicker gap after another sheet's auto-close, the
-        // rapid-reopen guard after this plugin's ✕, and its rolling
-        // visible-time budget. None of these ever touch a rule.
+        // Anti-flicker gap after another sheet's auto-close and the
+        // rapid-reopen guard after this plugin's ✕. The visible-time
+        // budget never gates a fresh ask — it only closes a stretch
+        // that has had its minimum (utils/takeovers.js) — so a tap
+        // after an auto-close always opens something. None of these
+        // ever touch a rule.
         if (at < antiFlickerUntilRef.current) return;
         const guard = popoverOpenGuard(guardRef.current[widget], at);
         if (!guard.allow) {
           guardRef.current[widget] = { ...guardRef.current[widget], blockedUntil: guard.blockedUntil };
           return;
         }
-        if (popoverBudgetLeftMs(ledgerRef.current[widget], at) <= TICK_MS) return;
         // The newest declared ask supersedes older ones still waiting
         // for the one slot, so a stale tap can't ambush the wall later.
-        const declaredOnly = new Set(Object.keys(popovers).filter(
-          (name) => !rules.some((rule) => rule.enabled && rule.widget === name)));
+        const declaredOnly = new Set(Object.keys(popovers));
         setRequests((prev) => withAsk(
           withoutWaitingPopovers(prev, widget, visiblePopoversRef.current, declaredOnly),
           widget, level, size, at));
@@ -162,26 +171,21 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
     }
     // An ask from a plugin whose rule isn't on opens its sheet too: urgent
     // through a rule (the food hit its target on the Patio tab) fills the
-    // screen, wakes and chimes; a quiet ask from a plugin with a rule
-    // keeps to the rule's half (the whole screen with size 'full') as
-    // before; a quiet ask from a plugin that only declares a popover (a
-    // call log tapped open) shows in its declared half at 'normal',
-    // capped (one at a time, visible-time budget — utils/takeovers.js).
+    // screen, wakes and chimes; a quiet ask that declares a popover (a
+    // call log tapped open) grows in place / shows in its declared half
+    // at 'normal', capped (one at a time, visible-time budget —
+    // utils/takeovers.js), even when a rule also names the plugin; a
+    // quiet ask with a rule but no declaration keeps to the rule's half
+    // (the whole screen with size 'full') as before.
     for (const [widget, ask] of Object.entries(requests)) {
       if (seenWidget.has(widget) || liveRuleWidgets.has(widget)) continue;
       const rule = rules.find((item) => item.enabled && item.widget === widget);
-      if (rule) {
-        const { level, place } = askSheet(ask, rule);
-        add(`ask:${widget}`, widget, level, place, ask.at);
-      } else if (popovers[widget] && ask.level !== 'urgent') {
-        // A waiting sheet whose budget is already spent never flashes
-        // up; the cleanup below forgets the ask. One already on screen
-        // stays a candidate until the cleanup auto-closes it.
-        const ledger = ledgerRef.current[widget];
-        if (ledger?.since == null && popoverBudgetLeftMs(ledger, at) <= TICK_MS) continue;
-        const { level, place } = askSheet(ask, { place: popovers[widget], popover: true });
-        add(`ask:${widget}`, widget, level, place, ask.at, true);
-      }
+      // askSource: a quiet declared ask rides its declaration even
+      // when a rule also names the plugin; urgent rides the rule.
+      const source = askSource(ask, rule, popovers[widget]);
+      if (!source) continue;
+      const { level, place } = askSheet(ask, source);
+      add(`ask:${widget}`, widget, level, place, ask.at, source.popover);
     }
     const next = { candidates: list, byKey: keyed };
     if (JSON.stringify(next) === JSON.stringify(lastRef.current)) return lastRef.current;
@@ -198,6 +202,7 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
     const pick = (key) => (key ? byKey[key] || null : null);
     return { full: pick(placed.full), top: pick(placed.top), bottom: pick(placed.bottom) };
   }, [placed, byKey]);
+  const anchored = placed.anchored ? byKey[placed.anchored] || null : null;
 
   // Tick only while something is live or requested: an idle display
   // with popover plugins merely assigned does not re-render every
@@ -244,7 +249,7 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
   useEffect(() => {
     const at = Date.now();
     const visiblePopovers = new Set(
-      [slots.full, slots.top, slots.bottom].filter((item) => item?.popover).map((item) => item.widget));
+      [slots.full, slots.top, slots.bottom, anchored].filter((item) => item?.popover).map((item) => item.widget));
     visiblePopoversRef.current = visiblePopovers;
     for (const [widget, ledger] of Object.entries(ledgerRef.current)) {
       if (ledger.since != null && !visiblePopovers.has(widget)) {
@@ -269,8 +274,8 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
       ledgerRef.current[widget] = ledger;
     }
     // Auto-close: forget the ask and start the brief anti-flicker gap.
-    // The spent budget is what stops this plugin reopening; the gap
-    // only keeps another sheet from flickering straight into its place.
+    // Re-asking reopens it (with its minimum stretch); the gap only
+    // keeps another sheet from flickering straight into its place.
     const expired = [...visiblePopovers].filter(
       (widget) => popoverVisibleExpired(ledgerRef.current[widget], at));
     if (expired.length) {
@@ -309,7 +314,7 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
       if (kept.length === Object.keys(prev).length) return prev;
       return Object.fromEntries(kept);
     });
-  }, [candidates, dismissed, requests, slots, now]);
+  }, [candidates, dismissed, requests, slots, anchored, now]);
 
   const dismiss = useCallback((key) => {
     const item = byKey[key];
@@ -338,5 +343,5 @@ export default function useTakeovers({ rules, popovers = {}, haStates, pinned, e
     [slots]
   );
 
-  return { slots, showing, dismiss };
+  return { slots, anchored, showing, dismiss };
 }

@@ -2686,6 +2686,20 @@ const App = () => {
     [widgetSettings, pluginSettings, activeTab, widgetAssignments, installedPlugins, displayTheme, themeColors, demoStatus.demo, hiddenControls, frameTouch, carriedName, takeoverShowing, widgetStacks, stackStates, shownMode?.id]
   );
 
+  // An anchored popover grows in place in the grid when its widget is
+  // on this tab; assigned elsewhere (another tab, inside a Stack) it
+  // falls back to the bottom sheet, so a tap never does nothing.
+  const anchoredInGrid = Boolean(takeovers.anchored)
+    && widgets.some((widget) => widget.id === `plugin-${takeovers.anchored.widget.slice('plugin:'.length)}`);
+  const anchoredPopover = anchoredInGrid && !screensaverActive ? takeovers.anchored : null;
+  // Fall back to the bottom sheet whenever the anchored grow can't
+  // show (off-tab, in a Stack, screensaver up) — an ask that renders
+  // nowhere is a dead button, and its visible-time ledger would burn
+  // budget for a sheet nobody saw.
+  const takeoverSlots = takeovers.anchored && !anchoredPopover && !takeovers.slots.bottom && !takeovers.slots.full
+    ? { ...takeovers.slots, bottom: takeovers.anchored }
+    : takeovers.slots;
+
   // Mobile stack (issue #118): same widget content nodes, fixed order, photos
   // excluded, grid metadata ignored.
   const mobileWidgets = useMemo(
@@ -2870,6 +2884,8 @@ const App = () => {
             isActive={widgetsActive}
             expandSettings={screensaverSettings}
             onExpandedSizeChange={setExpandedWidgetSize}
+            anchoredPopover={anchoredPopover}
+            onAnchoredDismiss={takeovers.dismiss}
             onToggleLock={toggleWidgetsLock}
             onExit={exitMirror}
           />
@@ -2927,7 +2943,7 @@ const App = () => {
         )}
         {!screensaverActive && (
           <TakeoverLayer
-            slots={takeovers.slots}
+            slots={takeoverSlots}
             contentFor={(name) => makeWidgetList(activeTab, (n) => n === name, () => ({ x: 0, y: 0, w: 12, h: 6 }))[0]?.content || null}
             nameFor={takeoverNameFor}
             onDismiss={takeovers.dismiss}
