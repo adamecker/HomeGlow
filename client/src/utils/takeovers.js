@@ -35,21 +35,22 @@ export const DURATIONS = [0, 30, 60, 120, 300, 600];
 // itself after POPOVER_MAX_MS visible, and a plugin gets at most
 // POPOVER_BUDGET_MS visible in any rolling POPOVER_BUDGET_WINDOW_MS —
 // so closing and re-asking (or alternating levels/sizes) can't reset
-// the clock. After an auto-close a short anti-flicker gap keeps sheets
-// from tag-teaming; it is the only wall-wide pause, and it is brief so
-// an abandoned sheet doesn't brick unrelated plugins. Reopening right
-// after a ✕ is fine (a later tap reopens); only a rapid reopen —
-// inside POPOVER_RAPID_REOPEN_MS of the ✕, or a third open inside
-// POPOVER_BURST_WINDOW_MS — earns that plugin a POPOVER_RAPID_GAP_MS
-// pause, so a plugin asking on every update can't nag.
+// the clock. The caps are deliberately tap-friendly: a person
+// opening, closing and reopening sheets (call log, voicemail, call
+// log again) must never hit a silent dead button, so an auto-close
+// earns no lockout at all and the rapid-reopen pause is a breath,
+// not a minute. Only a plugin asking on every update — reopening
+// inside POPOVER_RAPID_REOPEN_MS of a ✕, or a fifth open inside
+// POPOVER_BURST_WINDOW_MS — earns the brief POPOVER_RAPID_GAP_MS
+// pause; the visible-time budget is the real anti-squat cap.
 export const POPOVER_MAX_MS = 5 * 60 * 1000;
-export const POPOVER_BUDGET_MS = 5 * 60 * 1000;
+export const POPOVER_BUDGET_MS = 10 * 60 * 1000;
 export const POPOVER_BUDGET_WINDOW_MS = 15 * 60 * 1000;
-export const POPOVER_ANTI_FLICKER_MS = 30 * 1000;
+export const POPOVER_ANTI_FLICKER_MS = 0;
 export const POPOVER_RAPID_REOPEN_MS = 2 * 1000;
 export const POPOVER_BURST_WINDOW_MS = 15 * 1000;
-export const POPOVER_BURST_MAX_OPENS = 2;
-export const POPOVER_RAPID_GAP_MS = 60 * 1000;
+export const POPOVER_BURST_MAX_OPENS = 4;
+export const POPOVER_RAPID_GAP_MS = 2 * 1000;
 
 const ENTITY_ID = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/;
 const WIDGET = /^(calendar|weather|chores|photos|plugin:[^\s/\\]{1,200})$/;
@@ -147,9 +148,8 @@ export function arrange(candidates, { pinned = false, popoverGap = false } = {})
     .slice()
     .sort((a, b) => levelRank(b.level) - levelRank(a.level) || a.since - b.since);
   const out = { full: null, top: null, bottom: null, waiting: [] };
-  // One manifest-declared popover at a time; the rest wait. During the
-  // brief anti-flicker gap after an auto-close none shows at all.
-  // Rule-backed sheets are never held back by either.
+  // One manifest-declared popover at a time; the rest wait.
+  // Rule-backed sheets are never held back by that.
   const list = [];
   let popoverSeen = popoverGap;
   for (const item of sorted) {

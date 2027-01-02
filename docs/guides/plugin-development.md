@@ -556,14 +556,14 @@ if (typeof HomeGlow.attention === 'function') {
   rule. The host can't tell a tap from a timer, so a declared sheet is
   capped: one shows at a time (a newer ask replaces an older one still
   waiting), it closes itself after five minutes *on screen*, and each
-  plugin gets at most five minutes on screen in any rolling fifteen —
+  plugin gets at most ten minutes on screen in any rolling fifteen —
   closing and re-asking doesn't reset that, and time spent waiting,
   preempted by an urgent sheet, or hidden while the display sleeps
-  doesn't count. After an auto-close, no declared sheet opens for
-  thirty seconds. If someone closes your sheet with its ✕, asking again
-  reopens it — but reopening within two seconds of the ✕, or opening a
-  third time within fifteen seconds, pauses your sheet for a minute, so
-  don't ask on every update. While a mode is pinned only urgent sheets
+  doesn't count. The caps are tap-friendly on purpose: an auto-close
+  earns no lockout, and if someone closes your sheet with its ✕,
+  asking again reopens it — only reopening within two seconds of the
+  ✕, or opening a fifth time within fifteen seconds, pauses your
+  sheet for two seconds, so don't ask on every update. While a mode is pinned only urgent sheets
   show, and a declared ask made then is dropped rather than queued. If
   a takeover rule also names your plugin, the rule wins outright: your
   asks ride its half, size and level, and none of these caps apply.

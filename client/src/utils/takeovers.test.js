@@ -179,16 +179,18 @@ describe('popover caps', () => {
   });
 
   it('closing and re-asking cannot reset the rolling budget', () => {
-    // 4m55s visible, attention(null), re-ask: the banked stretch still
-    // counts, so the budget runs out 5s into the second stretch.
-    const ledger = { segments: [[0, POPOVER_MAX_MS - 5000]], since: POPOVER_MAX_MS };
-    expect(popoverBudgetLeftMs(ledger, POPOVER_MAX_MS)).toBe(5000);
-    expect(popoverVisibleExpired(ledger, POPOVER_MAX_MS + 4999)).toBe(false);
-    expect(popoverVisibleExpired(ledger, POPOVER_MAX_MS + 5000)).toBe(true);
+    // Two banked stretches totalling the budget minus 5s, then a
+    // re-ask: the banked time still counts, so the budget runs out
+    // 5s into the new stretch.
+    const banked = POPOVER_BUDGET_MS - 5000;
+    const ledger = { segments: [[0, banked / 2], [banked / 2, banked]], since: banked };
+    expect(popoverBudgetLeftMs(ledger, banked)).toBe(5000);
+    expect(popoverVisibleExpired(ledger, banked + 4999)).toBe(false);
+    expect(popoverVisibleExpired(ledger, banked + 5000)).toBe(true);
     // And it stays spent until the old stretch leaves the window.
     expect(popoverBudgetLeftMs(ledger, POPOVER_BUDGET_WINDOW_MS - 1)).toBeLessThanOrEqual(0);
-    const later = prunePopoverLedger({ ...ledger, since: null }, POPOVER_BUDGET_WINDOW_MS + POPOVER_MAX_MS);
-    expect(popoverBudgetLeftMs(later, POPOVER_BUDGET_WINDOW_MS + POPOVER_MAX_MS)).toBe(POPOVER_BUDGET_MS);
+    const later = prunePopoverLedger({ ...ledger, since: null }, POPOVER_BUDGET_WINDOW_MS + POPOVER_BUDGET_MS);
+    expect(popoverBudgetLeftMs(later, POPOVER_BUDGET_WINDOW_MS + POPOVER_BUDGET_MS)).toBe(POPOVER_BUDGET_MS);
   });
 
   it('one visible stretch auto-closes at the cap even with budget to spare', () => {
@@ -203,13 +205,15 @@ describe('popover caps', () => {
     const rapid = popoverOpenGuard(guard, 11_000);
     expect(rapid).toEqual({ allow: false, blockedUntil: 11_000 + POPOVER_RAPID_GAP_MS });
     // The pause holds, then lifts.
-    expect(popoverOpenGuard({ ...guard, blockedUntil: rapid.blockedUntil }, 30_000).allow).toBe(false);
+    expect(popoverOpenGuard({ ...guard, blockedUntil: rapid.blockedUntil }, 12_500).allow).toBe(false);
     expect(popoverOpenGuard({ ...guard, blockedUntil: rapid.blockedUntil }, rapid.blockedUntil).allow).toBe(true);
   });
 
-  it('a third open inside the burst window earns the same pause', () => {
-    const guard = { dismissedAt: 10_000, opens: [0, 7000], blockedUntil: 0 };
+  it('a fifth open inside the burst window earns the same pause', () => {
+    const guard = { dismissedAt: 10_000, opens: [0, 3000, 6000, 9000], blockedUntil: 0 };
     expect(popoverOpenGuard(guard, 14_500).allow).toBe(false);
+    // Ordinary tap-open-close-reopen stays under the burst cap.
+    expect(popoverOpenGuard({ ...guard, opens: [0, 7000] }, 14_500).allow).toBe(true);
     // Opens that aged out of the window no longer count.
     expect(popoverOpenGuard(guard, 20_000)).toEqual({ allow: true, blockedUntil: 0 });
   });
