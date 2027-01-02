@@ -278,10 +278,12 @@
     },
 
     /**
-     * Ask for the wall's attention, while this plugin is taking over part of
-     * the screen (Admin → Displays → Modes → Takeovers): 'urgent' fills the
-     * screen, wakes it and chimes (food at target), 'high' or 'normal' sets it
-     * back. attention(null) closes the takeover, as its ✕ does. Options:
+     * Ask for the wall's attention (Admin → Displays → Modes → Takeovers):
+     * 'urgent' fills the screen, wakes it and chimes (food at target).
+     * 'normal' or 'high' opens your sheet quietly in your rule's half —
+     * no chime, no wake (a list tapped open) — or sets an urgent takeover
+     * back. attention(null) closes the sheet, as its ✕ does; after a ✕,
+     * close with attention(null) before asking again to reopen. Options:
      * { size: 'full' | 'half' }. Does nothing unless a takeover rule names
      * this plugin. Older HomeGlows have no attention(); check for it first.
      */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { arrange, levelRank, stepRules, withAsk } from '../utils/takeovers.js';
+import { arrange, askSheet, levelRank, stepRules, withAsk } from '../utils/takeovers.js';
 import { PLUGIN_ATTENTION_EVENT } from '../components/PluginWidgetWrapper.jsx';
 import { wakeDisplay } from '../utils/displayDim.js';
 import { playSound, soundUrl } from '../utils/choreSound.js';
@@ -86,26 +86,28 @@ export default function useTakeovers({ rules, haStates, pinned, enabled }) {
       list.push(item);
       keyed[key] = item;
     };
-    // The plugin's ask, layered on its rule: urgent fills the screen unless
-    // it asked to keep to its half.
+    // The plugin's ask, layered on its rule (askSheet: urgent fills the
+    // screen unless it asked to keep to its half; quieter asks keep to
+    // the rule's half).
     const askOn = (rule) => {
       const ask = requests[rule.widget];
-      const level = ask?.level || rule.level;
-      const place = ask?.size === 'full' || (ask?.level === 'urgent' && ask.size !== 'half') ? 'full' : rule.place;
-      return { level, place };
+      return ask ? askSheet(ask, rule) : { level: rule.level, place: rule.place };
     };
     const live = step.live.slice().sort((a, b) => levelRank(askOn(b.rule).level) - levelRank(askOn(a.rule).level));
     for (const { rule, since } of live) {
       const { level, place } = askOn(rule);
       add(rule.id, rule.widget, level, place, since);
     }
-    // An urgent ask from a plugin on screen whose rule isn't on (the food hit
-    // its target on the Patio tab): it takes over too.
+    // An ask from a plugin whose rule isn't on opens its sheet too: urgent
+    // (the food hit its target on the Patio tab) fills the screen, wakes
+    // and chimes; 'normal'/'high' (a call log tapped open) shows quietly
+    // in the rule's half. A rule naming the plugin is still required.
     for (const [widget, ask] of Object.entries(requests)) {
-      if (ask.level !== 'urgent' || seenWidget.has(widget)) continue;
+      if (seenWidget.has(widget)) continue;
       const rule = rules.find((item) => item.enabled && item.widget === widget);
       if (!rule) continue;
-      add(`ask:${widget}`, widget, 'urgent', ask.size === 'half' ? rule.place : 'full', ask.at);
+      const { level, place } = askSheet(ask, rule);
+      add(`ask:${widget}`, widget, level, place, ask.at);
     }
     const next = { candidates: list, byKey: keyed };
     if (JSON.stringify(next) === JSON.stringify(lastRef.current)) return lastRef.current;
@@ -132,18 +134,25 @@ export default function useTakeovers({ rules, haStates, pinned, enabled }) {
     }
   }, [slots]);
 
-  // Requests outlive nothing: once a plugin's rule is off and it isn't
-  // urgent on its own, its last ask is forgotten.
+  // Requests outlive nothing: a quieter ask that is no longer a candidate
+  // and wasn't closed with ✕ is forgotten (its rule went away), so asking
+  // again reopens the sheet. An ask closed with ✕ is kept until the
+  // plugin lowers or closes it, so re-asking the same thing — a plugin
+  // that asks on every update — never fights the ✕.
   useEffect(() => {
     const liveWidgets = new Set(candidates.map((item) => item.widget));
     setRequests((prev) => {
-      const stale = Object.keys(prev).filter((widget) => !liveWidgets.has(widget) && prev[widget].level !== 'urgent');
+      const stale = Object.keys(prev).filter((widget) => {
+        if (liveWidgets.has(widget) || prev[widget].level === 'urgent') return false;
+        const hidden = dismissed[`ask:${widget}`];
+        return !(hidden && hidden.since === prev[widget].at);
+      });
       if (stale.length === 0) return prev;
       const next = { ...prev };
       stale.forEach((widget) => { delete next[widget]; });
       return next;
     });
-  }, [candidates]);
+  }, [candidates, dismissed]);
 
   const dismiss = useCallback((key) => {
     const item = byKey[key];

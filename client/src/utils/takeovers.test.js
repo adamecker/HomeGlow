@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, conditionMet, normalizeTakeovers, stepRules, withAsk } from './takeovers.js';
+import { arrange, askSheet, conditionMet, normalizeTakeovers, stepRules, withAsk } from './takeovers.js';
 
 const grill = { id: 'g', widget: 'plugin:Grill.html', entity: 'climate.pit_boss', op: 'is_not', state: 'off', level: 'high', place: 'bottom', seconds: 0 };
 const door = { id: 'd', widget: 'plugin:ha-front-door.html', entity: 'binary_sensor.doorbell', op: 'is', state: 'on', level: 'urgent', place: 'bottom', seconds: 30 };
@@ -84,5 +84,29 @@ describe('arrange', () => {
   it('a third waits; pinned shows urgent only', () => {
     expect(arrange([c('a', 'normal', 'top'), c('b', 'normal', 'top', 1), c('x', 'normal', 'bottom', 2)]).waiting).toEqual(['x']);
     expect(arrange([c('a', 'high', 'top'), c('b', 'urgent', 'bottom')], { pinned: true })).toMatchObject({ top: null, bottom: 'b' });
+  });
+});
+
+describe('askSheet', () => {
+  it('a quiet ask opens in the rule half at its own level', () => {
+    expect(askSheet({ level: 'normal', size: 'half' }, grill)).toEqual({ level: 'normal', place: 'bottom' });
+    expect(askSheet({ level: 'high', size: undefined }, { ...grill, place: 'top' })).toEqual({ level: 'high', place: 'top' });
+    // Half means half even when the rule itself wants the whole screen.
+    expect(askSheet({ level: 'normal', size: 'half' }, { ...grill, place: 'full' })).toEqual({ level: 'normal', place: 'bottom' });
+  });
+  it('urgent still fills the screen unless it keeps to its half', () => {
+    expect(askSheet({ level: 'urgent', size: undefined }, grill)).toEqual({ level: 'urgent', place: 'full' });
+    expect(askSheet({ level: 'urgent', size: 'full' }, grill)).toEqual({ level: 'urgent', place: 'full' });
+    expect(askSheet({ level: 'urgent', size: 'half' }, grill)).toEqual({ level: 'urgent', place: 'bottom' });
+  });
+  it('a quiet ask can still ask for the whole screen', () => {
+    expect(askSheet({ level: 'normal', size: 'full' }, grill)).toEqual({ level: 'normal', place: 'full' });
+  });
+  it('an urgent sheet preempts a quiet one', () => {
+    const quiet = { key: 'ask:plugin:Calls.html', ...askSheet({ level: 'normal', size: 'half' }, grill), since: 1000 };
+    const ring = { key: 'ask:plugin:Calls.html', ...askSheet({ level: 'urgent', size: 'full' }, grill), since: 2000 };
+    const other = { key: 'ask:plugin:Calls.html', ...askSheet({ level: 'normal', size: 'half' }, grill), since: 1000 };
+    expect(arrange([other, { ...ring, key: 'ring' }])).toMatchObject({ full: 'ring', waiting: ['ask:plugin:Calls.html'] });
+    expect(quiet.level).toBe('normal');
   });
 });

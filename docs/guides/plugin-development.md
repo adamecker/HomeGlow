@@ -533,19 +533,26 @@ how important it is, and which half of the screen it covers. HomeGlow shows
 your plugin there, over whatever tab is open, and hands the screen back when
 the entity changes back.
 
-While it's showing, your plugin can raise it or close it:
+Your plugin can also open its sheet itself, and raise or close it while
+it's showing:
 
 ```js
 if (typeof HomeGlow.attention === 'function') {
+  HomeGlow.attention('normal', { size: 'half' }); // open quietly in your half (a list tapped open)
   HomeGlow.attention('urgent');               // food at target: fills the screen, wakes it, chimes
   HomeGlow.attention('high');                 // back to its usual size
   HomeGlow.attention('urgent', { size: 'half' }); // urgent, but keep to its half
-  HomeGlow.attention(null);                   // done: close the takeover, like its ✕
+  HomeGlow.attention(null);                   // done: close the sheet, like its ✕
 }
 ```
 
 - **Only with a rule.** A plugin no takeover rule names can't take the screen;
   the call does nothing.
+- **Quiet opens.** A `normal`/`high` ask shows at that level in your rule's
+  half (or the whole screen with `{ size: 'full' }`), with no chime and no
+  screen wake. While a mode is pinned only urgent sheets show. If someone
+  closes your sheet with its ✕, asking the same again won't reopen it —
+  call `attention(null)` first, then ask again.
 - **Your size follows.** `HomeGlow.onExpand()` reports `'half'` or `'full'`
   while you're taking over, so you can show more.
 - **Urgent is loud.** It wakes a dimmed screen and chimes. Keep it for the

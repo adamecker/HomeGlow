@@ -6,7 +6,10 @@
 // important it is, where it goes (top half, bottom half, the whole screen)
 // and how long it stays. Home Assistant decides when a rule is on; once a
 // widget is showing, a plugin can raise it (HomeGlow.attention('urgent'),
-// food at target) or close it (HomeGlow.attention(null)).
+// food at target) or close it (HomeGlow.attention(null)). A plugin a rule
+// names can also open its sheet itself with a quieter ask
+// (attention('normal', { size: 'half' }) — a call log tapped open): it
+// shows at that level, with no chime and no wake; only urgent is loud.
 //
 // Two can share the screen, one per half. If both want the same half, the
 // less important one takes the other half; one that wants the whole screen
@@ -134,4 +137,17 @@ export function arrange(candidates, { pinned = false } = {}) {
     else out.waiting.push(item.key);
   }
   return out;
+}
+
+/**
+ * Where a plugin's ask puts its sheet, and at what level. Urgent fills the
+ * screen unless it asked to keep to its half; 'normal'/'high' asks open
+ * quietly in the rule's half (or the whole screen with size 'full').
+ * `rule` is the enabled rule naming the plugin; `ask` its current ask.
+ */
+export function askSheet(ask, rule) {
+  const place = ask.size === 'full' || (ask.level === 'urgent' && ask.size !== 'half')
+    ? 'full'
+    : ask.size === 'half' && rule.place === 'full' ? 'bottom' : rule.place;
+  return { level: ask.level, place };
 }
