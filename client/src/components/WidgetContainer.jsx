@@ -682,8 +682,8 @@ const WidgetContainer = ({
 
   // Back in the grid: one frame with the grid's transitions off, so the
   // widget doesn't slide in from the page corner as its grid transform returns.
-  const settleWidget = useCallback((widgetId) => {
-    setExpanded(widgetId ? { id: widgetId, phase: 'settle' } : null);
+  const settleWidget = useCallback((widgetId, mode) => {
+    setExpanded(widgetId ? { id: widgetId, phase: 'settle', mode } : null);
     if (!widgetId) return;
     afterPaint(() => setExpanded((prev) => (prev && prev.phase === 'settle' && prev.id === widgetId ? null : prev)));
   }, []);
@@ -721,11 +721,11 @@ const WidgetContainer = ({
 
     if (!live) return;
     if (instant || !live.home || live.phase === 'from') {
-      settleWidget(live.id);
+      settleWidget(live.id, live.mode);
       return;
     }
     setExpanded({ ...live, phase: 'closing' });
-    closeTimerRef.current = setTimeout(() => settleWidget(live.id), EXPAND_MS + 40);
+    closeTimerRef.current = setTimeout(() => settleWidget(live.id, live.mode), EXPAND_MS + 40);
   }, [dropHeldClick, settleWidget]);
 
   // --- Anchored popovers (utils/takeovers.js) ---
@@ -1127,6 +1127,13 @@ const WidgetContainer = ({
         '& .react-grid-item.cssTransforms': {
           transitionProperty: (selectedWidget || isLockTransitioning) ? 'none !important' : 'transform, width, height',
         },
+        // While a widget is lifted out (expanded/closing/settle) its grid
+        // item must not transition transform: the fixed box animates
+        // top/left itself, and a parent transform transition on return
+        // made it jump in from the page corner.
+        '& .react-grid-item:has(> .widget-wrapper[data-expand-phase])': {
+          transition: 'none !important',
+        },
         // Where a dragged widget will land: a dashed outline, the same as
         // when it's carried to another tab (hooks/useCarryToTab.jsx).
         // It glides from cell to cell instead of jumping, even though the
@@ -1317,6 +1324,7 @@ const WidgetContainer = ({
                 key={widget.id}
                 data-widget-name={resolveWidgetName(widget.id) || undefined}
                 data-widget-id={widget.id}
+                data-expand-phase={expandState?.phase || undefined}
                 className={`widget-wrapper ${isSelected ? 'selected' : ''} ${isExpanded ? 'expanded' : ''}`}
                 onClickCapture={(e) => handleExpandClickCapture(widget, e)}
                 onMouseDownCapture={(e) => handleExpandMouseDownCapture(widget, e)}
@@ -1387,8 +1395,11 @@ const WidgetContainer = ({
                         .join(', ') + ' !important',
                     zIndex: EXPANDED_Z,
                     boxShadow: expandState.phase === 'open' ? '0 16px 48px var(--hg-black-50)' : restingShadow,
-                    background: 'var(--hg-frame-bg)',
-                    backgroundImage: 'var(--hg-frame-image)',
+                    // Solid while lifted out: translucent frame glass let
+                    // widgets behind bleed through the expanded card.
+                    background: 'var(--card-bg, #23232e)',
+                    backgroundImage: 'none',
+                    backdropFilter: 'none',
                   }),
                   ...(settling && { transition: 'none !important' }),
                 }}
