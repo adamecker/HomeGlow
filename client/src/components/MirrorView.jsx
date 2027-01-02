@@ -53,6 +53,8 @@ const MirrorView = ({
   isActive = true,
   expandSettings = null,
   onExpandedSizeChange,
+  anchoredPopover = null,
+  onAnchoredDismiss,
   onToggleLock,
   onExit,
 }) => {
@@ -189,6 +191,8 @@ const MirrorView = ({
             isActive={isActive}
             expandSettings={expandSettings}
             onExpandedSizeChange={onExpandedSizeChange}
+            anchoredPopover={anchoredPopover}
+            onAnchoredDismiss={onAnchoredDismiss}
             gridTransformScale={scale}
           />
         </Box>

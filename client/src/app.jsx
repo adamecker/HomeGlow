@@ -2963,6 +2963,8 @@ const App = () => {
             isActive={widgetsActive}
             expandSettings={screensaverSettings}
             onExpandedSizeChange={setExpandedWidgetSize}
+            anchoredPopover={anchoredPopover}
+            onAnchoredDismiss={takeovers.dismiss}
             onWidgetDrag={handleWidgetDrag}
             onWidgetDragStop={handleWidgetDragStop}
             widgetMenu={widgetMenu}
