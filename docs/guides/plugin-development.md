@@ -569,9 +569,8 @@ if (typeof HomeGlow.attention === 'function') {
   the host can't tell a tap from a timer and a dead button is worse.
   The caps are tap-friendly on purpose: an auto-close
   earns no lockout, and if someone closes your popover,
-  asking again reopens it — only reopening within two seconds of the
-  ✕, or opening a fifth time within fifteen seconds, pauses your
-  popover for two seconds, so don't ask on every update. While a mode is pinned only urgent sheets
+  asking again reopens it, even immediately — a fresh ask is never
+  refused, so don't ask on every update. While a mode is pinned only urgent sheets
   show, and a declared ask made then is dropped rather than queued. If
   a takeover rule also names your plugin, the two compose: quiet asks
   ride this declaration (place, clamp and caps included), while

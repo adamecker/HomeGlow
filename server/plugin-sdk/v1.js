@@ -296,9 +296,8 @@
      * (closing and re-asking doesn't reset the count; waiting or
      * being preempted doesn't count). A fresh ask is never refused
      * for budget — a tap always opens something. After its ✕, asking
-     * again reopens it — but reopening within two seconds of the ✕,
-     * or a fifth open within fifteen seconds, pauses it briefly, so
-     * don't ask on every update. 'urgent' fills the screen, wakes it
+     * again reopens it, even immediately — a fresh ask is never
+     * refused, so don't ask on every update. 'urgent' fills the screen, wakes it
      * and chimes (food at target), but only where a takeover rule
      * names this plugin (Admin → Displays → Modes → Takeovers); a
      * declaration alone never grants loud or full. Where a rule also

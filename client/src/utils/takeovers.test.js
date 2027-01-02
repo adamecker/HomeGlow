@@ -4,7 +4,6 @@ import {
   popoverOpenGuard, popoverPlace, popoverVisibleExpired, popoverVisibleMs,
   prunePopoverLedger, stepRules, withAsk, withoutWaitingPopovers,
   POPOVER_BUDGET_MS, POPOVER_BUDGET_WINDOW_MS, POPOVER_MAX_MS, POPOVER_MIN_STRETCH_MS,
-  POPOVER_RAPID_GAP_MS,
 } from './takeovers.js';
 
 const grill = { id: 'g', widget: 'plugin:Grill.html', entity: 'climate.pit_boss', op: 'is_not', state: 'off', level: 'high', place: 'bottom', seconds: 0 };
@@ -241,23 +240,12 @@ describe('popover caps', () => {
     expect(popoverVisibleExpired(ledger, 1000 + POPOVER_MAX_MS)).toBe(true);
   });
 
-  it('a later tap after ✕ reopens; only a rapid reopen earns a pause', () => {
-    const guard = { dismissedAt: 10_000, opens: [9000], blockedUntil: 0 };
-    expect(popoverOpenGuard(guard, 15_000)).toEqual({ allow: true, blockedUntil: 0 });
-    const rapid = popoverOpenGuard(guard, 11_000);
-    expect(rapid).toEqual({ allow: false, blockedUntil: 11_000 + POPOVER_RAPID_GAP_MS });
-    // The pause holds, then lifts.
-    expect(popoverOpenGuard({ ...guard, blockedUntil: rapid.blockedUntil }, 12_500).allow).toBe(false);
-    expect(popoverOpenGuard({ ...guard, blockedUntil: rapid.blockedUntil }, rapid.blockedUntil).allow).toBe(true);
-  });
-
-  it('a fifth open inside the burst window earns the same pause', () => {
-    const guard = { dismissedAt: 10_000, opens: [0, 3000, 6000, 9000], blockedUntil: 0 };
-    expect(popoverOpenGuard(guard, 14_500).allow).toBe(false);
-    // Ordinary tap-open-close-reopen stays under the burst cap.
-    expect(popoverOpenGuard({ ...guard, opens: [0, 7000] }, 14_500).allow).toBe(true);
-    // Opens that aged out of the window no longer count.
-    expect(popoverOpenGuard(guard, 20_000)).toEqual({ allow: true, blockedUntil: 0 });
+  it('a fresh ask is never refused, even a rapid re-tap after ✕', () => {
+    // A silent refusal here dead-ends the button: the plugin dedupes
+    // its ask and never re-asks. Budget caps bound squatting instead.
+    expect(popoverOpenGuard({ dismissedAt: 10_000, opens: [9000] }, 10_500))
+      .toEqual({ allow: true, blockedUntil: 0 });
+    expect(popoverOpenGuard({ opens: [0, 3000, 6000, 9000] }, 9500).allow).toBe(true);
   });
 
   it('the newest declared ask supersedes older waiting ones, not the sheet showing', () => {

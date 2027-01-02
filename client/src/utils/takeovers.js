@@ -44,19 +44,12 @@ export const DURATIONS = [0, 30, 60, 120, 300, 600];
 // plugin's timer and a silent dead button is worse than a squatter
 // flickering shut and open once a minute (a ✕ still stops it). The
 // caps are deliberately tap-friendly: an auto-close earns no lockout
-// at all and the rapid-reopen pause is a breath, not a minute. Only a
-// plugin asking on every update — reopening inside
-// POPOVER_RAPID_REOPEN_MS of a ✕, or a fifth open inside
-// POPOVER_BURST_WINDOW_MS — earns the brief POPOVER_RAPID_GAP_MS pause.
+// and a fresh ask is never refused (popoverOpenGuard).
 export const POPOVER_MAX_MS = 5 * 60 * 1000;
 export const POPOVER_BUDGET_MS = 10 * 60 * 1000;
 export const POPOVER_BUDGET_WINDOW_MS = 15 * 60 * 1000;
 export const POPOVER_MIN_STRETCH_MS = 60 * 1000;
 export const POPOVER_ANTI_FLICKER_MS = 0;
-export const POPOVER_RAPID_REOPEN_MS = 2 * 1000;
-export const POPOVER_BURST_WINDOW_MS = 15 * 1000;
-export const POPOVER_BURST_MAX_OPENS = 4;
-export const POPOVER_RAPID_GAP_MS = 2 * 1000;
 
 const ENTITY_ID = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/;
 const WIDGET = /^(calendar|weather|chores|photos|plugin:[^\s/\\]{1,200})$/;
@@ -249,22 +242,14 @@ export function prunePopoverLedger(ledger, nowMs) {
 }
 
 /**
- * May this plugin open a declared sheet now? `guard` is
- * { dismissedAt, opens, blockedUntil }: when its sheet was last closed
- * with ✕, when its sheets last became visible, and any rapid-reopen
- * pause already earned. A normal re-tap after ✕ is allowed; reopening
- * within POPOVER_RAPID_REOPEN_MS of the ✕, or opening more than
- * POPOVER_BURST_MAX_OPENS times in POPOVER_BURST_WINDOW_MS, is refused
- * and earns a POPOVER_RAPID_GAP_MS pause. Returns { allow, blockedUntil }.
+ * May this plugin open a declared sheet now? Always: a fresh ask is
+ * never refused. A rapid-reopen/burst pause was tried and removed —
+ * the host can't tell a person's re-tap a second after ✕ from a nag
+ * loop, the plugin dedupes its own ask after the silent refusal, and
+ * the button then stays dead. Squatting is bounded by the visible-
+ * time budget and per-open cap instead (popoverVisibleExpired).
  */
-export function popoverOpenGuard(guard, nowMs) {
-  const blockedUntil = guard?.blockedUntil || 0;
-  if (nowMs < blockedUntil) return { allow: false, blockedUntil };
-  const rapid = guard?.dismissedAt != null && nowMs - guard.dismissedAt < POPOVER_RAPID_REOPEN_MS;
-  const recentOpens = (guard?.opens || []).filter((at) => nowMs - at < POPOVER_BURST_WINDOW_MS).length;
-  if (rapid || recentOpens >= POPOVER_BURST_MAX_OPENS) {
-    return { allow: false, blockedUntil: nowMs + POPOVER_RAPID_GAP_MS };
-  }
+export function popoverOpenGuard() {
   return { allow: true, blockedUntil: 0 };
 }
 
